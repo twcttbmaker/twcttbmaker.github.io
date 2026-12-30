@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
   <title>TWC Timetable Generator</title>
 
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 
   <link
@@ -25,15 +25,22 @@
   </script>
 
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
     body {
       font-family: "Inter", sans-serif;
       background-color: #f3f4f6;
       color: #1f2937;
+      overflow-x: clip;
+      -webkit-tap-highlight-color: transparent;
     }
 
     ::-webkit-scrollbar {
-      width: 8px;
-      height: 8px;
+      width: 6px;
+      height: 6px;
     }
 
     ::-webkit-scrollbar-track {
@@ -45,12 +52,12 @@
     }
 
     ::-webkit-scrollbar-thumb {
-      background: #888;
+      background: #9ca3af;
       border-radius: 4px;
     }
 
     ::-webkit-scrollbar-thumb:hover {
-      background: #555;
+      background: #6b7280;
     }
 
     .timetable-cell {
@@ -58,33 +65,25 @@
       border-bottom: 1px solid;
     }
 
-    .preview-9-16-wrapper {
+    /* Flexible, non-9:16 preview wrapper that adapts cleanly on mobile and desktop */
+    .preview-wrapper {
       position: relative;
       margin: 0 auto;
-      height: 70vh;
-      max-height: 900px;
-      width: calc(70vh * 9 / 16);
-      max-width: 450px;
+      width: 100%;
+      max-width: 560px;
       background-color: #ffffff;
       border-radius: 1rem;
       overflow: hidden;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-    }
-
-    @media (min-height: 900px) {
-      .preview-9-16-wrapper {
-        height: 900px;
-        width: calc(900px * 9 / 16);
-      }
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
     }
 
     .timetable-container {
       position: relative;
-      transform-origin: left top;
       width: 100%;
-      height: 100%;
-      overflow: auto;
+      min-height: 360px;
       background-color: #ffffff;
+      overflow: hidden;
+      user-select: none;
     }
 
     .ttb-bg-layer {
@@ -100,248 +99,490 @@
     .ttb-content-layer {
       position: relative;
       z-index: 1;
+      width: 100%;
     }
 
-    .bg-draggable {
-      cursor: move;
+    .bg-drag-active {
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .bg-drag-active:active {
+      cursor: grabbing;
+    }
+
+    .bg-drop-highlight {
+      outline: 3px dashed #4f46e5;
+      outline-offset: -4px;
+    }
+
+    /* Better range slider styling for touch devices */
+    input[type="range"] {
+      height: 28px;
+      accent-color: #4f46e5;
+      cursor: pointer;
+    }
+
+    /* Course text wrapping on narrow mobile screens */
+    .course-block-text {
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      hyphens: auto;
     }
   </style>
 </head>
 
-<body class="bg-gray-50 text-gray-800 transition-colors duration-300">
-  <div class="container mx-auto p-4 md:p-6">
+<body class="bg-gray-50 text-gray-800 transition-colors duration-300 pb-20 lg:pb-8">
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 md:px-6 py-4 md:py-6">
+    <!-- Header -->
     <header class="text-center mb-4">
-      <h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900">
+      <h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 tracking-tight">
         TWC Timetable Generator
       </h1>
-      <p class="text-sm md:text-base text-gray-600 mt-2">
-        Paste your course data to generate a weekly schedule.
+      <p class="text-xs sm:text-sm md:text-base text-gray-600 mt-1.5">
+        Paste your course data to generate and download your weekly schedule on desktop or mobile.
       </p>
     </header>
 
-    <!-- Box -->
-    <div class="bg-green-100 border-l-4 border-green-500 text-green-800 p-4 rounded-lg mb-4" role="alert">
-      <p class="text-sm">
+    <!-- TWC Credit Transfer Banner -->
+    <div
+      class="bg-green-50 border border-green-200 border-l-4 border-l-green-500 text-green-800 px-3.5 py-3 rounded-xl mb-5"
+      role="alert"
+    >
+      <p class="text-xs sm:text-sm leading-relaxed">
         唔想再排隊問轉唔轉到？TWC credit transfer database 幫你一次過睇晒 🔥
         <a
           href="https://docs.google.com/forms/d/1s-3uCpULAi-c1pglPKG__3amMSNAYvrTsVZSJuTHORI/viewform?edit_requested=true"
           target="_blank"
-          class="underline font-semibold"
+          rel="noopener noreferrer"
+          class="underline font-semibold hover:text-green-900"
           >TWC credit transfer</a
         >
       </p>
     </div>
 
-    <!-- Reminder -->
-    <div class="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 rounded-lg mb-6" role="alert">
-      <p class="font-bold">Reminder: This generator works best on desktop.</p>
-      <p class="text-sm">
-        On mobile, downloading images may fail. For the best experience, please use a computer.
-      </p>
-    </div>
-
-    <div class="flex flex-col lg:flex-row gap-6">
+    <!-- Main 2-column responsive layout -->
+    <div class="flex flex-col lg:flex-row gap-5 lg:gap-6 items-start">
       <!-- Left side: controls -->
-      <div class="lg:w-1/2 flex flex-col gap-6">
-        <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-lg">
-          <div class="flex flex-col gap-6">
-            <!-- Step 1 -->
-            <div class="flex flex-col gap-4">
-              <h2 class="text-lg sm:text-xl font-semibold mb-2">1. Paste Timetable Data</h2>
-              <p class="text-xs text-gray-500 mb-2">
-                Go to
-                <a
-                  href="https://selfservice.twc.edu.hk/PowerCampusSelfService/registration/schedule"
-                  target="_blank"
-                  class="text-blue-600 hover:underline"
-                  >Self-Service</a
+      <div id="controls-section" class="w-full lg:w-1/2 min-w-0 flex flex-col gap-5">
+        <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200/80 flex flex-col gap-6">
+          <!-- Step 1: Paste Timetable Data -->
+          <section class="flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base sm:text-lg font-semibold text-gray-900">1. Paste Timetable Data</h2>
+              <div class="flex items-center gap-2">
+                <button
+                  id="load-sample-btn"
+                  type="button"
+                  class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 active:bg-gray-300 transition"
                 >
-                &gt; My Schedule &gt; Ctrl+A &gt; Ctrl+C &gt; Paste below
-              </p>
-              <textarea
-                id="timetable-data"
-                rows="10"
-                class="w-full p-3 border border-gray-300 rounded-lg bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition text-gray-400"
-              ></textarea>
-              <button
-                id="generate-btn"
-                class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-transform transform hover:scale-105"
+                  Load Sample
+                </button>
+                <button
+                  id="clear-data-btn"
+                  type="button"
+                  class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 active:bg-gray-300 transition"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <p class="text-xs text-gray-500 leading-relaxed">
+              Go to
+              <a
+                href="https://selfservice.twc.edu.hk/PowerCampusSelfService/registration/schedule"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-blue-600 hover:underline font-medium"
+                >Self-Service</a
               >
-                Generate Timetable
+              &gt; My Schedule &gt; Select All &gt; Copy &gt; Paste below
+            </p>
+
+            <textarea
+              id="timetable-data"
+              rows="7"
+              placeholder="Paste your TWC Self-Service schedule here..."
+              class="w-full p-3 text-xs sm:text-sm border border-gray-300 rounded-xl bg-gray-50 text-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white transition"
+            ></textarea>
+
+            <button
+              id="generate-btn"
+              type="button"
+              class="w-full min-h-[44px] bg-blue-600 text-white font-semibold text-sm sm:text-base py-2.5 px-4 rounded-xl hover:bg-blue-700 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition shadow-sm"
+            >
+              Generate Timetable
+            </button>
+          </section>
+
+          <div class="border-t border-gray-100"></div>
+
+          <!-- Step 2: Customize Appearance -->
+          <section class="flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base sm:text-lg font-semibold text-gray-900">2. Customize Appearance</h2>
+              <button
+                id="reset-format-btn"
+                type="button"
+                class="px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:bg-amber-200 transition"
+              >
+                ↺ Reset Default Format
               </button>
             </div>
 
-            <!-- Step 2 -->
-            <div>
-              <h2 class="text-lg sm:text-xl font-semibold mb-2">2. Customize Appearance</h2>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <!-- Theme -->
-                <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100">
-                  <label for="theme-toggle" class="text-sm font-medium">Timetable Theme</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <!-- Theme -->
+              <div class="flex justify-between items-center p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                <label for="theme-toggle" class="text-sm font-medium text-gray-700">Theme</label>
+                <button
+                  id="theme-toggle"
+                  type="button"
+                  class="px-3 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium bg-white border border-gray-200 shadow-xs hover:bg-gray-50 transition"
+                >
+                  <span class="light-mode-icon hidden">🌞 Light</span>
+                  <span class="dark-mode-icon">🌙 Dark</span>
+                </button>
+              </div>
+
+              <!-- Palette -->
+              <div class="flex justify-between items-center gap-2 p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                <label for="color-palette" class="text-sm font-medium text-gray-700 shrink-0">Palette</label>
+                <select
+                  id="color-palette"
+                  class="p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 max-w-[140px] w-full"
+                >
+                  <option value="default">Default</option>
+                  <option value="pastel">Pastel</option>
+                  <option value="vintage">Vintage</option>
+                  <option value="neon">Neon</option>
+                  <option value="ocean">Ocean</option>
+                  <option value="forest">Forest</option>
+                  <option value="sunset">Sunset</option>
+                  <option value="monochrome">Monochrome</option>
+                  <option value="berry">Berry</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
+
+              <!-- Show time -->
+              <label
+                for="show-time-toggle"
+                class="flex justify-between items-center p-3 rounded-xl bg-gray-50 border border-gray-200/70 cursor-pointer"
+              >
+                <span class="text-sm font-medium text-gray-700">Show Class Time</span>
+                <input
+                  type="checkbox"
+                  id="show-time-toggle"
+                  class="h-5 w-5 rounded text-blue-600 focus:ring-blue-500 border-gray-300 cursor-pointer"
+                  checked
+                />
+              </label>
+
+              <!-- Note position -->
+              <div class="flex justify-between items-center gap-2 p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                <label for="note-position" class="text-sm font-medium text-gray-700 shrink-0">Note Position</label>
+                <select
+                  id="note-position"
+                  class="p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 max-w-[140px] w-full"
+                >
+                  <option value="above">Above Title</option>
+                  <option value="below">Below Location</option>
+                </select>
+              </div>
+
+              <!-- Show grid button -->
+              <div class="flex justify-between items-center p-3 rounded-xl bg-gray-50 border border-gray-200/70 sm:col-span-2">
+                <label for="grid-toggle" class="text-sm font-medium text-gray-700">Grid (columns + lines)</label>
+                <button
+                  id="grid-toggle"
+                  type="button"
+                  aria-pressed="true"
+                  class="px-3.5 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs hover:bg-indigo-700 transition"
+                >
+                  Grid: ON
+                </button>
+              </div>
+
+              <!-- Custom time range toggle -->
+              <label
+                for="custom-time-toggle"
+                class="flex justify-between items-center p-3 rounded-xl bg-gray-50 border border-gray-200/70 cursor-pointer sm:col-span-2"
+              >
+                <span class="text-sm font-medium text-gray-700">Customize Time Range</span>
+                <input
+                  type="checkbox"
+                  id="custom-time-toggle"
+                  class="h-5 w-5 rounded text-blue-600 focus:ring-blue-500 border-gray-300 cursor-pointer"
+                />
+              </label>
+
+              <div
+                id="time-range-controls"
+                class="hidden grid grid-cols-2 gap-3 sm:col-span-2"
+              >
+                <div class="flex justify-between items-center gap-2 p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                  <label for="start-time" class="text-xs sm:text-sm font-medium text-gray-700">Start</label>
+                  <select
+                    id="start-time"
+                    class="p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+                  ></select>
+                </div>
+                <div class="flex justify-between items-center gap-2 p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                  <label for="end-time" class="text-xs sm:text-sm font-medium text-gray-700">End</label>
+                  <select
+                    id="end-time"
+                    class="p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+                  ></select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom palette -->
+            <div id="custom-colors" class="hidden mt-2">
+              <h3 class="font-semibold text-sm sm:text-base text-gray-800 mb-2">Customize Course Colors</h3>
+              <div id="custom-color-pickers" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            </div>
+
+            <!-- Edit Classes & Add Notes -->
+            <div id="additional-info-container" class="hidden mt-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div>
+                  <h3 class="font-semibold text-sm sm:text-base text-gray-800">
+                    Edit Classes &amp; Add Notes
+                  </h3>
+                  <p class="text-[11px] text-gray-500">
+                    Edit course name, venue, time, type, or add a note after generating.
+                  </p>
+                </div>
+                <button
+                  id="add-class-btn"
+                  type="button"
+                  class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition"
+                >
+                  + Add Class
+                </button>
+              </div>
+              <div
+                id="additional-info-inputs"
+                class="flex flex-col gap-2.5 max-h-72 overflow-y-auto pr-1"
+              ></div>
+            </div>
+          </section>
+
+          <div class="border-t border-gray-100"></div>
+
+          <!-- Step 3: Spacing, Position & Typography -->
+          <section class="flex flex-col gap-3">
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-base sm:text-lg font-semibold text-gray-900">3. Spacing, Position &amp; Size</h2>
+                <div class="flex items-center gap-2">
                   <button
-                    id="theme-toggle"
-                    class="px-4 py-2 rounded-lg text-sm font-medium bg-white shadow-sm"
+                    id="no-spacing-btn"
+                    type="button"
+                    class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200 active:bg-gray-300 transition"
                   >
-                    <span class="light-mode-icon">🌞 Light</span>
-                    <span class="dark-mode-icon hidden">🌙 Dark</span>
+                    No Spacing (TTB Only)
+                  </button>
+                  <button
+                    id="reset-spacing-btn"
+                    type="button"
+                    class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:bg-amber-200 transition"
+                  >
+                    ↺ Reset
                   </button>
                 </div>
-
-                <!-- Palette -->
-                <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100">
-                  <label for="color-palette" class="text-sm font-medium">Color Palette</label>
-                  <select
-                    id="color-palette"
-                    class="p-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="default">Default</option>
-                    <option value="pastel">Pastel</option>
-                    <option value="vintage">Vintage</option>
-                    <option value="neon">Neon</option>
-                    <option value="ocean">Ocean</option>
-                    <option value="forest">Forest</option>
-                    <option value="sunset">Sunset</option>
-                    <option value="monochrome">Monochrome</option>
-                    <option value="berry">Berry</option>
-                    <option value="custom">Custom</option>
-                  </select>
-                </div>
-
-                <!-- Show time -->
-                <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100">
-                  <label for="show-time-toggle" class="text-sm font-medium">Show Class Time</label>
-                  <input
-                    type="checkbox"
-                    id="show-time-toggle"
-                    class="h-5 w-5 rounded text-blue-600 focus:ring-blue-500 border-gray-300 cursor-pointer"
-                    checked
-                  />
-                </div>
-
-                <!-- Note position -->
-                <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100">
-                  <label for="note-position" class="text-sm font-medium">Note Position</label>
-                  <select
-                    id="note-position"
-                    class="p-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="above">Above Title</option>
-                    <option value="below">Below Location</option>
-                  </select>
-                </div>
-
-                <!-- Custom time -->
-                <div
-                  class="flex justify-between items-center p-3 rounded-lg bg-gray-100 col-span-1 md:col-span-2"
-                >
-                  <label for="custom-time-toggle" class="text-sm font-medium">Customize Time Range</label>
-                  <input
-                    type="checkbox"
-                    id="custom-time-toggle"
-                    class="h-5 w-5 rounded text-blue-600 focus:ring-blue-500 border-gray-300 cursor-pointer"
-                  />
-                </div>
-
-                <div
-                  id="time-range-controls"
-                  class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4 col-span-1 md:col-span-2"
-                >
-                  <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100">
-                    <label for="start-time" class="text-sm font-medium">Start Time</label>
-                    <select
-                      id="start-time"
-                      class="p-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
-                    ></select>
-                  </div>
-                  <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100">
-                    <label for="end-time" class="text-sm font-medium">End Time</label>
-                    <select
-                      id="end-time"
-                      class="p-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
-                    ></select>
-                  </div>
-                </div>
-
-                <!-- Grid toggle -->
-                <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100 col-span-1 md:col-span-2">
-                  <label for="grid-toggle" class="text-sm font-medium">Show grid (columns + lines)</label>
-                  <input
-                    type="checkbox"
-                    id="grid-toggle"
-                    class="h-5 w-5 rounded text-blue-600 focus:ring-blue-500 border-gray-300 cursor-pointer"
-                    checked
-                  />
-                </div>
               </div>
 
-              <!-- custom palette -->
-              <div id="custom-colors" class="hidden mt-4">
-                <h3 class="font-semibold text-base mb-2">3. Customize Course Colors</h3>
-                <div id="custom-color-pickers" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-              </div>
-
-              <!-- extra info -->
-              <div id="additional-info-container" class="hidden mt-4">
-                <h3 class="font-semibold text-base mb-2">4. Add Notes for Specific Classes</h3>
-                <div
-                  id="additional-info-inputs"
-                  class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto"
-                ></div>
+              <!-- Editable Screen Size (Width x Height) + Fit Screen Size -->
+              <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200/70">
+                <div class="flex items-center gap-1.5 text-xs text-gray-600">
+                  <span class="font-medium text-gray-700">Screen:</span>
+                  <input
+                    id="screen-width-input"
+                    type="number"
+                    min="100"
+                    max="9999"
+                    aria-label="Screen width"
+                    class="w-16 px-2 py-1 text-xs text-center font-mono rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <span>×</span>
+                  <input
+                    id="screen-height-input"
+                    type="number"
+                    min="100"
+                    max="9999"
+                    aria-label="Screen height"
+                    class="w-16 px-2 py-1 text-xs text-center font-mono rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <button
+                  id="fit-screen-btn"
+                  type="button"
+                  class="px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 active:bg-indigo-200 transition"
+                >
+                  📱 Fit Screen Size
+                </button>
               </div>
             </div>
 
-            <!-- Download -->
-            <div class="mt-6 grid grid-cols-1 gap-4">
-              <button
-                id="mobile-download-btn"
-                class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-transform transform hover:scale-105 disabled:bg-gray-400 disabled:cursor-not-allowed"
-                disabled
-              >
-                Download 9:16 Image
-              </button>
+            <!-- Top & Bottom Spare Space -->
+            <div class="flex flex-col gap-1.5 p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200/70">
+              <div class="flex items-center justify-between gap-2">
+                <label for="spare-space-input" class="text-sm font-medium text-gray-800">
+                  Top &amp; Bottom Spare Space
+                </label>
+                <span id="spare-space-val" class="text-xs font-semibold text-indigo-700 bg-white px-2 py-0.5 rounded-md border border-indigo-100">
+                  200px
+                </span>
+              </div>
+              <input
+                id="spare-space-input"
+                type="range"
+                min="0"
+                max="500"
+                value="200"
+                step="10"
+                class="w-full"
+              />
+              <p class="text-xs text-gray-500">
+                Adds extra blank space above and below the timetable (great for phone lock screens or wallpapers).
+              </p>
             </div>
 
-            <!-- Hour Height / time label / etc -->
-            <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100">
-                <label for="font-size-input" class="text-sm font-medium">Font Size (px)</label>
+            <!-- Adjust Timetable Upper / Lower -->
+            <div class="flex flex-col gap-1.5 p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200/70">
+              <div class="flex items-center justify-between gap-2">
+                <label for="ttb-shift-input" class="text-sm font-medium text-gray-800">
+                  Timetable Position (Upper / Lower)
+                </label>
+                <div class="flex items-center gap-1.5">
+                  <span id="ttb-shift-val" class="text-xs font-semibold text-indigo-700 bg-white px-2 py-0.5 rounded-md border border-indigo-100">
+                    Center (0px)
+                  </span>
+                  <button
+                    id="reset-shift-btn"
+                    type="button"
+                    class="text-xs px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 hover:bg-gray-100 transition"
+                  >
+                    Center
+                  </button>
+                </div>
+              </div>
+              <input
+                id="ttb-shift-input"
+                type="range"
+                min="-200"
+                max="200"
+                value="0"
+                step="5"
+                class="w-full"
+              />
+              <div class="flex justify-between text-[11px] text-gray-500">
+                <span>▲ Upper</span>
+                <span id="padding-readout">Top: 200px · Bottom: 200px</span>
+                <span>Lower ▼</span>
+              </div>
+            </div>
+
+            <!-- Font Size & Hour Height -->
+            <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1.5 p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                <div class="flex justify-between items-center">
+                  <label for="font-size-input" class="text-xs sm:text-sm font-medium text-gray-700">Font Size</label>
+                  <span id="font-size-val" class="text-xs font-semibold text-gray-600">10px</span>
+                </div>
                 <input
                   id="font-size-input"
-                  type="number"
-                  value="8"
-                  step="1"
-                  class="w-24 p-1 border border-gray-300 rounded-lg text-right"
+                  type="range"
+                  min="7"
+                  max="16"
+                  value="10"
+                  step="0.5"
+                  class="w-full"
                 />
               </div>
-              <div class="flex justify-between items-center p-3 rounded-lg bg-gray-100">
-                <label for="hour-height-input" class="text-sm font-medium">Hour Height (px)</label>
+
+              <div class="flex flex-col gap-1.5 p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                <div class="flex justify-between items-center">
+                  <label for="hour-height-input" class="text-xs sm:text-sm font-medium text-gray-700">Hour Height</label>
+                  <span id="hour-height-val" class="text-xs font-semibold text-gray-600">64px</span>
+                </div>
                 <input
                   id="hour-height-input"
-                  type="number"
-                  value="60"
-                  step="10"
-                  class="w-24 p-1 border border-gray-300 rounded-lg text-right"
+                  type="range"
+                  min="36"
+                  max="120"
+                  value="64"
+                  step="4"
+                  class="w-full"
                 />
               </div>
+            </div>
 
-              <!-- Background controls -->
-              <div class="flex flex-col gap-2 p-3 rounded-lg bg-gray-100 md:col-span-2">
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-2">
-                    <input
-                      id="bg-enable-checkbox"
-                      type="checkbox"
-                      class="h-4 w-4 text-green-600 border-gray-300 rounded cursor-pointer"
-                    />
-                    <label for="bg-enable-checkbox" class="text-sm font-medium">
-                      Use background picture
-                    </label>
-                  </div>
-                  <input id="bg-image-input" type="file" accept="image/*" class="text-xs" />
+            <!-- Line spacing -->
+            <div class="flex flex-col gap-1.5 p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+              <div class="flex items-center justify-between">
+                <label for="line-height-input" class="text-sm font-medium text-gray-700">Line Spacing</label>
+                <span id="line-height-val" class="text-xs font-semibold text-gray-600">1.15</span>
+              </div>
+              <input
+                id="line-height-input"
+                type="range"
+                min="0.9"
+                max="1.8"
+                step="0.05"
+                value="1.15"
+                class="w-full"
+              />
+            </div>
+
+            <!-- Background Picture Controls -->
+            <div class="flex flex-col gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200/70">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label for="bg-enable-checkbox" class="flex items-center gap-2 cursor-pointer">
+                  <input
+                    id="bg-enable-checkbox"
+                    type="checkbox"
+                    class="h-4 w-4 text-indigo-600 border-gray-300 rounded cursor-pointer"
+                  />
+                  <span class="text-sm font-medium text-gray-800">Use Background Picture</span>
+                </label>
+
+                <div class="flex items-center gap-2">
+                  <label
+                    for="bg-image-input"
+                    class="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg bg-white border border-gray-300 text-gray-700 hover:bg-gray-100 cursor-pointer shadow-xs transition"
+                  >
+                    Choose Image
+                  </label>
+                  <input id="bg-image-input" type="file" accept="image/*" class="hidden" />
+                  <button
+                    id="bg-reset-btn"
+                    type="button"
+                    class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-white text-gray-700 border border-gray-300 hover:bg-gray-100 transition"
+                  >
+                    Reset Image
+                  </button>
+                  <button
+                    id="bg-clear-btn"
+                    type="button"
+                    class="hidden px-2.5 py-1.5 text-xs font-medium rounded-lg bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
+                  >
+                    Remove
+                  </button>
                 </div>
+              </div>
 
-                <div class="flex items-center justify-between mt-2">
-                  <label for="bg-opacity-input" class="text-sm font-medium">Background Opacity</label>
+              <p id="bg-filename" class="hidden text-xs text-gray-500 truncate"></p>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between">
+                    <label for="bg-opacity-input" class="text-xs font-medium text-gray-700">Opacity</label>
+                    <span id="bg-opacity-val" class="text-xs text-gray-500">30%</span>
+                  </div>
                   <input
                     id="bg-opacity-input"
                     type="range"
@@ -349,103 +590,218 @@
                     max="1"
                     step="0.05"
                     value="0.3"
-                    class="w-40"
+                    class="w-full"
                   />
                 </div>
 
-                <div class="flex items-center justify-between mt-2">
-                  <label for="bg-size-input" class="text-sm font-medium">Background Size</label>
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between">
+                    <label for="bg-size-input" class="text-xs font-medium text-gray-700">Zoom / Size</label>
+                    <span id="bg-size-val" class="text-xs text-gray-500">100%</span>
+                  </div>
                   <input
                     id="bg-size-input"
                     type="range"
                     min="50"
-                    max="200"
+                    max="220"
                     step="5"
                     value="100"
-                    class="w-40"
+                    class="w-full"
                   />
                 </div>
 
-                <p class="text-xs text-gray-500 mt-1">
-                  When enabled, you can click and drag inside the timetable preview to move the background picture.
-                </p>
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between">
+                    <label for="bg-pos-x-input" class="text-xs font-medium text-gray-700">Position X (Left / Right)</label>
+                    <span id="bg-pos-x-val" class="text-xs text-gray-500">50%</span>
+                  </div>
+                  <input
+                    id="bg-pos-x-input"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="50"
+                    class="w-full"
+                  />
+                </div>
+
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between">
+                    <label for="bg-pos-y-input" class="text-xs font-medium text-gray-700">Position Y (Up / Down)</label>
+                    <span id="bg-pos-y-val" class="text-xs text-gray-500">50%</span>
+                  </div>
+                  <input
+                    id="bg-pos-y-input"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="50"
+                    class="w-full"
+                  />
+                </div>
               </div>
 
-              <!-- timetable slider -->
-              <div class="flex items-center justify-between p-3 rounded-lg bg-gray-100 md:col-span-2">
-                <div>
-                  <p class="text-sm font-medium">Shift timetable downward</p>
-                  <p class="text-xs text-gray-500">
-                    Move the whole timetable down inside the 9:16 preview.
-                  </p>
-                </div>
+              <!-- Touch-safe drag toggle + drag/drop hint -->
+              <label
+                for="bg-drag-toggle"
+                class="flex items-center justify-between gap-2 pt-2 border-t border-gray-200/70 cursor-pointer"
+              >
+                <span class="text-xs text-gray-600">
+                  Drag image on timetable to move (desktop auto-enabled; toggle for mobile touch) · You can also drop an image file onto the timetable
+                </span>
                 <input
-                  id="ttb-shift-input"
-                  type="range"
-                  min="-200"
-                  max="400"
-                  value="140"
-                  step="5"
-                  class="w-40"
+                  id="bg-drag-toggle"
+                  type="checkbox"
+                  class="h-4 w-4 text-indigo-600 border-gray-300 rounded cursor-pointer shrink-0"
                 />
-              </div>
-
-              <!-- line height -->
-              <div class="flex items-center justify-between p-3 rounded-lg bg-gray-100 md:col-span-2">
-                <div>
-                  <p class="text-sm font-medium">Line spacing</p>
-                  <p class="text-xs text-gray-500">Control text line-height inside timetable.</p>
-                </div>
-                <input
-                  id="line-height-input"
-                  type="range"
-                  min="0.8"
-                  max="2.0"
-                  step="0.05"
-                  value="1.1"
-                  class="w-40"
-                />
-              </div>
+              </label>
             </div>
-          </div>
+          </section>
         </div>
       </div>
 
-      <!-- Right side: 9:16 preview -->
-      <div class="lg:w-1/2 flex justify-center items-start">
+      <!-- Right side: Preview & Download (pinned on desktop so page scrolling does not move it) -->
+      <div
+        id="preview-section"
+        class="w-full lg:w-1/2 min-w-0 flex flex-col items-center gap-3 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)]"
+      >
+        <!-- Download Action Bar -->
+        <div class="w-full max-w-[560px] shrink-0 flex flex-col sm:flex-row gap-2.5">
+          <button
+            id="download-btn"
+            type="button"
+            class="flex-1 min-h-[44px] bg-indigo-600 text-white font-semibold text-sm sm:text-base py-2.5 px-4 rounded-xl hover:bg-indigo-700 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition shadow-sm disabled:bg-gray-400 disabled:cursor-not-allowed"
+            disabled
+          >
+            Download Image
+          </button>
+          <button
+            id="save-preview-btn"
+            type="button"
+            class="sm:w-auto min-h-[44px] bg-white text-indigo-700 border border-indigo-200 font-semibold text-xs sm:text-sm py-2.5 px-4 rounded-xl hover:bg-indigo-50 active:scale-[0.99] transition shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled
+          >
+            Mobile Save / Share
+          </button>
+        </div>
+
+        <!-- Desktop independent scroll viewport around the timetable preview -->
+        <div class="w-full lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1 pb-2">
+        <!-- Flexible Preview Wrapper (No 9:16 lock) -->
         <div
-          id="preview-9-16-wrapper"
-          class="preview-9-16-wrapper bg-white rounded-2xl shadow-lg overflow-hidden transition-colors duration-300"
+          id="preview-wrapper"
+          class="preview-wrapper timetable-dark border border-gray-200/80 transition-colors duration-300"
+          style="background-color: #111827;"
         >
-          <div id="timetable-container" class="timetable-container">
-            <div id="ttb-bg-layer" class="ttb-bg-layer" style="opacity: 0.3"></div>
-            <div
-              id="ttb-content-layer"
-              class="ttb-content-layer"
-              style="transform: translateY(140px);"
-            >
-              <div class="flex justify-center items-center h-full text-gray-400 p-4">
-                Your timetable will be displayed here.
+          <div id="timetable-container" class="timetable-container" style="background-color: #111827;">
+            <div id="ttb-bg-layer" class="ttb-bg-layer" style="opacity: 0.3;"></div>
+            <div id="ttb-content-layer" class="ttb-content-layer">
+              <div id="ttb-top-space" style="height: 200px;"></div>
+              <div id="ttb-grid-wrapper">
+                <div class="flex justify-center items-center min-h-[240px] text-gray-400 text-sm p-6 text-center">
+                  Your timetable will be displayed here.
+                </div>
               </div>
+              <div id="ttb-bottom-space" style="height: 200px;"></div>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </div>
 
-    <footer class="text-center mt-8 text-sm text-gray-500">
+    <footer class="text-center mt-8 text-xs sm:text-sm text-gray-500">
       <p>© David Cheng · Contact: twccredittransfer@gmail.com</p>
     </footer>
   </div>
 
+  <!-- Mobile Quick-Jump Floating Bar -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 bg-gray-900/90 backdrop-blur-md text-white p-1 rounded-full shadow-lg lg:hidden">
+    <button
+      id="jump-controls-btn"
+      type="button"
+      class="px-4 py-2 text-xs font-semibold rounded-full hover:bg-white/15 active:bg-white/25 transition"
+    >
+      ⚙️ Controls
+    </button>
+    <button
+      id="jump-preview-btn"
+      type="button"
+      class="px-4 py-2 text-xs font-semibold rounded-full bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 transition"
+    >
+      📅 Preview
+    </button>
+  </div>
+
+  <!-- Mobile Save / Share Modal (fixes iOS Safari & in-app browser download issues) -->
+  <div
+    id="export-modal"
+    class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="export-modal-title"
+  >
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+        <h3 id="export-modal-title" class="text-sm sm:text-base font-semibold text-gray-900">
+          Save Timetable Image
+        </h3>
+        <button
+          id="close-modal-btn"
+          type="button"
+          class="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 text-sm font-semibold"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 flex flex-col items-center gap-3">
+        <p class="text-xs text-gray-600 text-center">
+          On iPhone or Android, <strong>long-press the image below</strong> and choose <strong>Save to Photos</strong>, or tap Share / Download.
+        </p>
+        <img
+          id="export-preview-img"
+          src=""
+          alt="Generated Timetable"
+          class="max-w-full h-auto rounded-xl border border-gray-200 shadow-sm"
+        />
+      </div>
+      <div class="p-3 border-t border-gray-100 flex gap-2">
+        <button
+          id="modal-share-btn"
+          type="button"
+          class="hidden flex-1 min-h-[42px] bg-indigo-600 text-white text-sm font-semibold py-2 px-3 rounded-xl hover:bg-indigo-700 transition"
+        >
+          Share / Save
+        </button>
+        <a
+          id="modal-download-link"
+          href="#"
+          download="TWCTimetable.png"
+          class="flex-1 min-h-[42px] inline-flex items-center justify-center bg-gray-900 text-white text-sm font-semibold py-2 px-3 rounded-xl hover:bg-gray-800 transition"
+        >
+          Download PNG
+        </a>
+      </div>
+    </div>
+  </div>
+
   <script>
     const generateBtn = document.getElementById("generate-btn");
-    const mobileDownloadBtn = document.getElementById("mobile-download-btn");
+    const loadSampleBtn = document.getElementById("load-sample-btn");
+    const clearDataBtn = document.getElementById("clear-data-btn");
+    const downloadBtn = document.getElementById("download-btn");
+    const savePreviewBtn = document.getElementById("save-preview-btn");
+
     const dataInput = document.getElementById("timetable-data");
     const timetableContainer = document.getElementById("timetable-container");
-    const wrapper = document.getElementById("preview-9-16-wrapper");
+    const wrapper = document.getElementById("preview-wrapper");
     const ttbBgLayer = document.getElementById("ttb-bg-layer");
     const ttbContentLayer = document.getElementById("ttb-content-layer");
+    const ttbTopSpace = document.getElementById("ttb-top-space");
+    const ttbGridWrapper = document.getElementById("ttb-grid-wrapper");
+    const ttbBottomSpace = document.getElementById("ttb-bottom-space");
 
     const colorPaletteSelect = document.getElementById("color-palette");
     const customColorsContainer = document.getElementById("custom-colors");
@@ -453,6 +809,7 @@
 
     const additionalInfoContainer = document.getElementById("additional-info-container");
     const additionalInfoInputs = document.getElementById("additional-info-inputs");
+    const addClassBtn = document.getElementById("add-class-btn");
 
     const themeToggle = document.getElementById("theme-toggle");
     const showTimeToggle = document.getElementById("show-time-toggle");
@@ -463,23 +820,60 @@
     const endTimeSelect = document.getElementById("end-time");
     const gridToggle = document.getElementById("grid-toggle");
 
+    const screenWidthInput = document.getElementById("screen-width-input");
+    const screenHeightInput = document.getElementById("screen-height-input");
+    const fitScreenBtn = document.getElementById("fit-screen-btn");
+    const noSpacingBtn = document.getElementById("no-spacing-btn");
+    const resetSpacingBtn = document.getElementById("reset-spacing-btn");
+    const spareSpaceInput = document.getElementById("spare-space-input");
+    const spareSpaceVal = document.getElementById("spare-space-val");
+    const ttbShiftInput = document.getElementById("ttb-shift-input");
+    const ttbShiftVal = document.getElementById("ttb-shift-val");
+    const resetShiftBtn = document.getElementById("reset-shift-btn");
+    const paddingReadout = document.getElementById("padding-readout");
+
     const fontSizeInput = document.getElementById("font-size-input");
+    const fontSizeVal = document.getElementById("font-size-val");
     const hourHeightInput = document.getElementById("hour-height-input");
+    const hourHeightVal = document.getElementById("hour-height-val");
+    const lineHeightInput = document.getElementById("line-height-input");
+    const lineHeightVal = document.getElementById("line-height-val");
+
+    const resetFormatBtn = document.getElementById("reset-format-btn");
     const bgEnableCheckbox = document.getElementById("bg-enable-checkbox");
     const bgImageInput = document.getElementById("bg-image-input");
+    const bgResetBtn = document.getElementById("bg-reset-btn");
+    const bgClearBtn = document.getElementById("bg-clear-btn");
+    const bgFilename = document.getElementById("bg-filename");
     const bgOpacityInput = document.getElementById("bg-opacity-input");
+    const bgOpacityVal = document.getElementById("bg-opacity-val");
     const bgSizeInput = document.getElementById("bg-size-input");
-    const ttbShiftInput = document.getElementById("ttb-shift-input");
-    const lineHeightInput = document.getElementById("line-height-input");
+    const bgSizeVal = document.getElementById("bg-size-val");
+    const bgPosXInput = document.getElementById("bg-pos-x-input");
+    const bgPosXVal = document.getElementById("bg-pos-x-val");
+    const bgPosYInput = document.getElementById("bg-pos-y-input");
+    const bgPosYVal = document.getElementById("bg-pos-y-val");
+    const bgDragToggle = document.getElementById("bg-drag-toggle");
+
+    const jumpControlsBtn = document.getElementById("jump-controls-btn");
+    const jumpPreviewBtn = document.getElementById("jump-preview-btn");
+
+    const exportModal = document.getElementById("export-modal");
+    const closeModalBtn = document.getElementById("close-modal-btn");
+    const exportPreviewImg = document.getElementById("export-preview-img");
+    const modalShareBtn = document.getElementById("modal-share-btn");
+    const modalDownloadLink = document.getElementById("modal-download-link");
 
     let parsedCourses = [];
     let courseColors = new Map();
     let uniqueCourses = [];
     let additionalInfo = new Map();
 
-    let currentFontSize = 8;
-    let currentHourHeight = 60;
-    let currentLineHeight = 1.1;
+    let currentFontSize = 10;
+    let currentHourHeight = 64;
+    let currentLineHeight = 1.15;
+    let currentSpareSpace = 200;
+    let currentShift = 0;
 
     let bgEnabled = false;
     let bgPosX = 50;
@@ -490,6 +884,10 @@
     let bgStartPosX = 50;
     let bgStartPosY = 50;
     let bgImageDataUrl = null;
+    let isGridVisible = true;
+
+    let lastExportBlob = null;
+    let lastExportUrl = null;
 
     const palettes = {
       default: [
@@ -650,21 +1048,54 @@ MON
 Tung Wah College, Mong Kok Campus, MKB-201
 REGISTERED`;
 
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     function populateTimeSelects() {
       const times = [];
       for (let hour = 7; hour <= 23; hour++) {
         const h = hour.toString().padStart(2, "0");
         times.push(`${h}00`);
       }
-      startTimeSelect.innerHTML = times
+      const optionsHtml = times
         .map((time) => `<option value="${time}">${time}</option>`)
         .join("");
-      endTimeSelect.innerHTML = times
-        .map((time) => `<option value="${time}">${time}</option>`)
-        .join("");
+      startTimeSelect.innerHTML = optionsHtml;
+      endTimeSelect.innerHTML = optionsHtml;
     }
 
     populateTimeSelects();
+
+    function updateGridButtonUI() {
+      gridToggle.setAttribute("aria-pressed", String(isGridVisible));
+      gridToggle.textContent = isGridVisible ? "Grid: ON" : "Grid: OFF";
+      gridToggle.className = isGridVisible
+        ? "px-3.5 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs hover:bg-indigo-700 transition"
+        : "px-3.5 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-white text-gray-700 border border-gray-300 shadow-xs hover:bg-gray-100 transition";
+    }
+
+    function applyVerticalSpacing() {
+      const topPad = Math.max(0, currentSpareSpace + currentShift);
+      const bottomPad = Math.max(0, currentSpareSpace - currentShift);
+
+      ttbTopSpace.style.height = `${topPad}px`;
+      ttbBottomSpace.style.height = `${bottomPad}px`;
+
+      spareSpaceVal.textContent = `${currentSpareSpace}px`;
+      if (currentShift === 0) {
+        ttbShiftVal.textContent = "Center (0px)";
+      } else if (currentShift < 0) {
+        ttbShiftVal.textContent = `Upper (${currentShift}px)`;
+      } else {
+        ttbShiftVal.textContent = `Lower (+${currentShift}px)`;
+      }
+      paddingReadout.textContent = `Top: ${topPad}px · Bottom: ${bottomPad}px`;
+    }
 
     function findMinMaxTimes(courses) {
       if (courses.length === 0) {
@@ -682,7 +1113,7 @@ REGISTERED`;
 
       const maxH = parseInt(maxTime.slice(0, 2), 10);
       const maxM = parseInt(maxTime.slice(2), 10);
-      const newMaxH = maxM > 0 ? maxH + 1 : maxH;
+      const newMaxH = Math.min(23, maxM > 0 ? maxH + 1 : maxH);
       const newMaxTime = `${newMaxH.toString().padStart(2, "0")}00`;
 
       return { minTime: newMinTime, maxTime: newMaxTime };
@@ -695,31 +1126,37 @@ REGISTERED`;
       const g = parseInt(hexcolor.substr(2, 2), 16);
       const b = parseInt(hexcolor.substr(4, 2), 16);
       const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-      return yiq >= 128 ? "text-gray-800" : "text-white";
+      return yiq >= 128 ? "text-gray-900" : "text-white";
     }
 
     function parseTimetableData(data) {
       const courses = [];
-      const entries = data.split("REGISTERED").filter((entry) => entry.trim());
+      const normalized = data.replace(/\r\n/g, "\n");
+      const entries = normalized.split(/REGISTERED/i).filter((entry) => entry.trim());
 
       entries.forEach((entry) => {
-        const titleMatch = entry.match(/Course Title:\s*([^\|]+)/);
-        const timeMatches = entry.match(/(\d{2}):(\d{2})\s*-\s*(\d{2}):(\d{2})\s+(MON|TUE|WED|THU|FRI|SAT)/g);
-        const roomMatch = entry.match(/Campus,\s*([A-Z0-9\-()\/]+)/);
+        const titleMatch = entry.match(/Course Title:\s*([^\|\n]+)/i);
+        const timeMatches = entry.match(
+          /(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+(MON|TUE|WED|THU|FRI|SAT)/gi
+        );
+        const roomMatch = entry.match(/Campus,\s*([A-Z0-9\-()\/\s]+)/i);
         const typeMatch = entry.match(/(Lecture|Seminar|Laboratory)/i);
 
         if (titleMatch && timeMatches && roomMatch) {
           const courseTitle = titleMatch[1].trim();
+          const roomName = roomMatch[1].split("\n")[0].trim();
 
           timeMatches.forEach((timeStr) => {
-            const tm = timeStr.match(/(\d{2}):(\d{2})\s*-\s*(\d{2}):(\d{2})\s+(MON|TUE|WED|THU|FRI|SAT)/);
+            const tm = timeStr.match(
+              /(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+(MON|TUE|WED|THU|FRI|SAT)/i
+            );
 
             if (tm) {
-              const startH = tm[1];
+              const startH = tm[1].padStart(2, "0");
               const startM = tm[2];
-              const endH = tm[3];
+              const endH = tm[3].padStart(2, "0");
               const endM = tm[4];
-              const day = tm[5];
+              const day = tm[5].toUpperCase();
 
               const startTime = `${startH}${startM}`;
               const endTime = `${endH}${endM}`;
@@ -736,10 +1173,10 @@ REGISTERED`;
 
               courses.push({
                 title: courseTitle,
-                startTime: startTime,
-                endTime: endTime,
-                day: day,
-                room: roomMatch[1],
+                startTime,
+                endTime,
+                day,
+                room: roomName,
                 type: courseType,
               });
             }
@@ -756,17 +1193,19 @@ REGISTERED`;
       uniqueCourses = [...new Set(parsedCourses.map((c) => c.title))];
 
       if (paletteKey === "custom") {
-        uniqueCourses.forEach((title) => {
+        uniqueCourses.forEach((title, idx) => {
           const idSafeTitle = title.replace(/[^a-zA-Z0-9]/g, "-");
           const picker = document.getElementById(`color-${idSafeTitle}`);
           if (picker) {
             courseColors.set(title, picker.value);
+          } else {
+            courseColors.set(title, palettes.default[idx % palettes.default.length]);
           }
         });
         return;
       }
 
-      const selectedPalette = palettes[paletteKey] || palettes["default"];
+      const selectedPalette = palettes[paletteKey] || palettes.default;
       uniqueCourses.forEach((title, index) => {
         courseColors.set(title, selectedPalette[index % selectedPalette.length]);
       });
@@ -774,16 +1213,19 @@ REGISTERED`;
 
     function renderTimetable() {
       if (parsedCourses.length === 0) {
-        ttbContentLayer.innerHTML = `
-          <div class="flex justify-center items-center h-full text-gray-400 p-4">
-            No valid course data found. Please check your input.
+        ttbGridWrapper.innerHTML = `
+          <div class="flex justify-center items-center min-h-[240px] text-gray-400 text-sm p-6 text-center">
+            No valid course data found. Please paste your Self-Service schedule or click "Load Sample".
           </div>
         `;
-        mobileDownloadBtn.disabled = true;
+        downloadBtn.disabled = true;
+        savePreviewBtn.disabled = true;
+        applyVerticalSpacing();
         return;
       }
 
-      mobileDownloadBtn.disabled = false;
+      downloadBtn.disabled = false;
+      savePreviewBtn.disabled = false;
       assignColors();
 
       const hasSaturday = parsedCourses.some((c) => c.day === "SAT");
@@ -795,6 +1237,12 @@ REGISTERED`;
       if (customTimeToggle.checked) {
         minTime = startTimeSelect.value || auto.minTime;
         maxTime = endTimeSelect.value || auto.maxTime;
+        if (parseInt(maxTime, 10) <= parseInt(minTime, 10)) {
+          maxTime = `${Math.min(23, parseInt(minTime.slice(0, 2), 10) + 1)
+            .toString()
+            .padStart(2, "0")}00`;
+          endTimeSelect.value = maxTime;
+        }
       } else {
         minTime = auto.minTime;
         maxTime = auto.maxTime;
@@ -809,80 +1257,76 @@ REGISTERED`;
       const isTimetableDark = wrapper.classList.contains("timetable-dark");
       const showTimes = showTimeToggle.checked;
       const notePosition = notePositionSelect.value;
-      const showGrid = gridToggle.checked;
+      const showGrid = isGridVisible;
+      const themeBg = isTimetableDark ? "#111827" : "#ffffff";
+      wrapper.style.backgroundColor = themeBg;
+      timetableContainer.style.backgroundColor = themeBg;
 
-      wrapper.style.backgroundColor = isTimetableDark ? "#111827" : "#ffffff";
-      timetableContainer.style.backgroundColor = isTimetableDark ? "#111827" : "#ffffff";
-
-      const headerBg = isTimetableDark ? "bg-transparent" : "bg-transparent";
       const textColor = isTimetableDark ? "text-gray-100" : "text-gray-900";
       const timeColor = isTimetableDark ? "text-gray-300" : "text-gray-600";
       const borderColor = isTimetableDark ? "border-gray-600/80" : "border-gray-300/80";
       const noBorderClass = showGrid ? borderColor : "border-transparent";
 
-      const timeColumnWidth = "60px";
+      const isNarrow = window.innerWidth < 480;
+      const timeColumnWidth = isNarrow ? "42px" : "52px";
       const gridTemplateColumns = `${timeColumnWidth} repeat(${days.length}, minmax(0, 1fr))`;
 
-      const coreHeight = (maxHour - minHour) * hourHeight;
+      const coreHeight = Math.max(1, maxHour - minHour) * hourHeight;
 
-      // header
+      // Header (non-sticky so html2canvas captures it cleanly at any scroll position)
       let headerHtml = `
-        <div class="grid sticky top-0 ${headerBg} ${textColor} z-20 ${showGrid ? "border-b " + borderColor : ""}" 
+        <div class="grid ${textColor} z-20 ${showGrid ? "border-b " + borderColor : ""}"
              style="grid-template-columns: ${gridTemplateColumns}; line-height:${currentLineHeight};">
       `;
 
       headerHtml += `
-        <div class="p-2 font-semibold text-center ${noBorderClass} border-r" 
+        <div class="py-2 px-1 font-semibold text-center ${noBorderClass} border-r"
              style="font-size:${currentFontSize}px;">
-          <span>
-            Time
-          </span>
+          <span>Time</span>
         </div>
       `;
 
       days.forEach((day) => {
         headerHtml += `
-          <div class="p-2 font-semibold text-center border-l ${noBorderClass}"
+          <div class="py-2 px-1 font-semibold text-center border-l ${noBorderClass}"
                style="font-size:${currentFontSize}px;">
-            <span>
-              ${day}
-            </span>
+            <span>${day}</span>
           </div>
         `;
       });
 
       headerHtml += `</div>`;
 
-      // body
+      // Body
       let bodyHtml = `
-        <div class="relative grid" 
+        <div class="relative grid"
              style="grid-template-columns:${gridTemplateColumns}; height:${coreHeight}px; line-height:${currentLineHeight};">
       `;
 
-      // left time column
+      // Left time column
       bodyHtml += `<div class="relative ${showGrid ? "border-r " + borderColor : ""}">`;
       for (let hour = minHour; hour < maxHour; hour++) {
         const label = `${hour.toString().padStart(2, "0")}00`;
         bodyHtml += `
-          <div class="text-center text-sm ${timeColor} pt-1 ${showGrid ? "border-b " + borderColor : ""}" 
-               style="height:${hourHeight}px; font-size:${currentFontSize}px;">
+          <div class="text-center ${timeColor} pt-1 ${showGrid ? "border-b " + borderColor : ""}"
+               style="height:${hourHeight}px; font-size:${Math.max(8, currentFontSize - 0.5)}px;">
             <span>${label}</span>
           </div>
         `;
       }
       bodyHtml += `</div>`;
 
-      // day columns
+      // Day columns
       days.forEach((day) => {
         bodyHtml += `<div class="relative ${showGrid ? "timetable-cell " + borderColor : ""}" data-day="${day}"></div>`;
       });
 
-      // dashed lines (grid)
+      // Dashed horizontal grid lines
       if (showGrid) {
         for (let hour = minHour; hour < maxHour; hour++) {
           const lineTop = (hour - minHour) * hourHeight;
           bodyHtml += `
-            <div class="absolute left-0 right-0 border-b border-dashed ${borderColor} z-0"
+            <div class="absolute left-0 right-0 border-b border-dashed ${borderColor} z-0 pointer-events-none"
                  style="top:${lineTop}px; grid-column:1 / -1;"></div>
           `;
         }
@@ -890,14 +1334,12 @@ REGISTERED`;
 
       bodyHtml += `</div>`;
 
-      ttbContentLayer.innerHTML = headerHtml + bodyHtml;
+      ttbGridWrapper.innerHTML = headerHtml + bodyHtml;
+      applyVerticalSpacing();
 
-      const shiftVal = parseInt(ttbShiftInput.value, 10) || 0;
-      ttbContentLayer.style.transform = `translateY(${shiftVal}px)`;
-
-      // course blocks
+      // Course blocks
       parsedCourses.forEach((course, index) => {
-        const dayContainer = ttbContentLayer.querySelector(`[data-day="${course.day}"]`);
+        const dayContainer = ttbGridWrapper.querySelector(`[data-day="${course.day}"]`);
         if (!dayContainer) return;
 
         const startH = parseInt(course.startTime.slice(0, 2), 10);
@@ -910,17 +1352,21 @@ REGISTERED`;
         const minutesFromMin = (startH - minHour) * 60 + startM;
         const top = (minutesFromMin / 60) * hourHeight;
 
-        const durationMinutes = endHrounded * 60 - (startH * 60 + startM);
+        const durationMinutes = Math.max(30, endHrounded * 60 - (startH * 60 + startM));
         const height = (durationMinutes / 60) * hourHeight;
 
-        if (top < 0 && Math.abs(top) >= height) return;
+        if (top + height <= 0 || top >= coreHeight) return;
+
+        const clampedTop = Math.max(0, top);
+        const clampedHeight = Math.min(coreHeight - clampedTop, height - (clampedTop - top));
 
         const courseBlock = document.createElement("div");
         courseBlock.className =
-          "absolute w-full p-2 rounded-lg border text-xs overflow-hidden flex flex-col items-center justify-center z-10";
-        courseBlock.style.top = `${top + 1}px`;
-        courseBlock.style.height = `${height - 2}px`;
-        courseBlock.style.left = "0px";
+          "absolute px-1 py-1 sm:px-1.5 sm:py-1.5 rounded-lg border overflow-hidden flex flex-col items-center justify-center z-10 shadow-2xs";
+        courseBlock.style.top = `${clampedTop + 1}px`;
+        courseBlock.style.height = `${Math.max(16, clampedHeight - 2)}px`;
+        courseBlock.style.left = "2px";
+        courseBlock.style.right = "2px";
         courseBlock.style.fontSize = `${currentFontSize}px`;
         courseBlock.style.lineHeight = currentLineHeight;
 
@@ -929,21 +1375,30 @@ REGISTERED`;
         const extraInfo = additionalInfo.get(index) || "";
 
         const extraInfoHtml = extraInfo
-          ? `<p class="font-semibold mt-1" style="font-size:${currentFontSize}px;">${extraInfo}</p>`
+          ? `<p class="font-semibold mt-0.5 course-block-text" style="font-size:${currentFontSize}px;">${escapeHtml(
+              extraInfo
+            )}</p>`
           : "";
 
         courseBlock.style.backgroundColor = color || "#6b7280";
-        courseBlock.style.borderColor = "rgba(0,0,0,0.1)";
+        courseBlock.dataset.courseColor = color || "#6b7280";
+        courseBlock.style.borderColor = "rgba(0,0,0,0.12)";
         courseBlock.classList.add(courseTextColor);
 
         const titleHtml = `
-          <p class="font-bold" style="font-size:${currentFontSize + 1}px;">
-            ${course.title}${course.type ? ` (${course.type})` : ""}
+          <p class="font-bold course-block-text" style="font-size:${currentFontSize + 0.5}px;">
+            ${escapeHtml(course.title)}${course.type ? ` (${escapeHtml(course.type)})` : ""}
           </p>
         `;
-        const locationHtml = `<p style="font-size:${currentFontSize}px;">${course.room}</p>`;
+        const locationHtml = `<p class="course-block-text mt-0.5 opacity-95" style="font-size:${Math.max(
+          7.5,
+          currentFontSize - 0.5
+        )}px;">${escapeHtml(course.room)}</p>`;
         const timeHtml = showTimes
-          ? `<p class="opacity-80" style="font-size:${currentFontSize}px;">${course.startTime} - ${course.endTime}</p>`
+          ? `<p class="opacity-80 mt-0.5 course-block-text" style="font-size:${Math.max(
+              7.5,
+              currentFontSize - 0.5
+            )}px;">${escapeHtml(course.startTime)}-${escapeHtml(course.endTime)}</p>`
           : "";
 
         let innerHtml = "";
@@ -953,7 +1408,7 @@ REGISTERED`;
           innerHtml = `${titleHtml}${locationHtml}${extraInfoHtml}${timeHtml}`;
         }
 
-        courseBlock.innerHTML = `<div class="text-center">${innerHtml}</div>`;
+        courseBlock.innerHTML = `<div class="text-center w-full">${innerHtml}</div>`;
         dayContainer.appendChild(courseBlock);
       });
     }
@@ -965,18 +1420,22 @@ REGISTERED`;
       uniqueCourses.forEach((title, index) => {
         const wrapperDiv = document.createElement("div");
         wrapperDiv.className =
-          "flex items-center justify-between p-2 rounded-lg bg-gray-100";
+          "flex items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200/70";
 
         const idSafeTitle = title.replace(/[^a-zA-Z0-9]/g, "-");
+        const existingColor =
+          courseColors.get(title) || palettes.default[index % palettes.default.length];
         wrapperDiv.innerHTML = `
-          <label for="color-${idSafeTitle}" class="text-sm truncate pr-2" title="${title}">
-            ${title}
+          <label for="color-${idSafeTitle}" class="text-xs sm:text-sm truncate flex-1" title="${escapeHtml(
+            title
+          )}">
+            ${escapeHtml(title)}
           </label>
           <input
             type="color"
             id="color-${idSafeTitle}"
-            value="${palettes.default[index % palettes.default.length]}"
-            class="w-8 h-8 rounded border-none bg-transparent cursor-pointer"
+            value="${existingColor}"
+            class="w-9 h-8 rounded border border-gray-200 bg-transparent cursor-pointer shrink-0"
           />
         `;
         customColorPickers.appendChild(wrapperDiv);
@@ -991,78 +1450,438 @@ REGISTERED`;
 
     function setupAdditionalInfoInputs() {
       additionalInfoInputs.innerHTML = "";
+      if (parsedCourses.length === 0) {
+        additionalInfoContainer.classList.add("hidden");
+        return;
+      }
       additionalInfoContainer.classList.remove("hidden");
 
+      const dayOptions = ["MON", "TUE", "WED", "THU", "FRI", "SAT"];
+
       parsedCourses.forEach((course, index) => {
-        const wrapperDiv = document.createElement("div");
-        wrapperDiv.className =
-          "flex items-center justify-between p-2 rounded-lg bg-gray-100";
+        const card = document.createElement("div");
+        card.className =
+          "flex flex-col gap-2 p-3 rounded-xl bg-gray-50 border border-gray-200/80";
 
-        const labelText = `${course.title} (${course.day} ${course.startTime})`;
+        const dayOptsHtml = dayOptions
+          .map(
+            (d) =>
+              `<option value="${d}" ${course.day === d ? "selected" : ""}>${d}</option>`
+          )
+          .join("");
 
-        wrapperDiv.innerHTML = `
-          <label for="info-${index}" class="text-sm truncate pr-2" title="${labelText}">
-            ${labelText}
-          </label>
-          <input
-            type="text"
-            id="info-${index}"
-            placeholder="Add a note..."
-            class="text-sm p-1 w-24 rounded border-gray-300"
-          />
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
+              Class #${index + 1} · ${escapeHtml(course.day)} ${escapeHtml(course.startTime)}-${escapeHtml(course.endTime)}
+            </span>
+            <button
+              type="button"
+              data-action="delete"
+              class="text-[11px] px-2 py-0.5 rounded-md text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition"
+              title="Remove this class"
+            >
+              Remove
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="flex flex-col gap-0.5">
+              <label for="edit-title-${index}" class="text-[11px] font-medium text-gray-500">Course Name</label>
+              <input
+                type="text"
+                id="edit-title-${index}"
+                value="${escapeHtml(course.title)}"
+                placeholder="Course name"
+                class="text-xs px-2.5 py-1.5 w-full rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div class="flex flex-col gap-0.5">
+              <label for="edit-room-${index}" class="text-[11px] font-medium text-gray-500">Venue / Room</label>
+              <input
+                type="text"
+                id="edit-room-${index}"
+                value="${escapeHtml(course.room)}"
+                placeholder="e.g. KPC-907"
+                class="text-xs px-2.5 py-1.5 w-full rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="flex flex-col gap-0.5">
+              <label for="edit-day-${index}" class="text-[11px] font-medium text-gray-500">Day</label>
+              <select
+                id="edit-day-${index}"
+                class="text-xs px-2 py-1.5 w-full rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-blue-500"
+              >${dayOptsHtml}</select>
+            </div>
+
+            <div class="flex flex-col gap-0.5">
+              <label for="edit-start-${index}" class="text-[11px] font-medium text-gray-500">Start</label>
+              <input
+                type="text"
+                id="edit-start-${index}"
+                value="${escapeHtml(course.startTime)}"
+                placeholder="1000"
+                maxlength="5"
+                class="text-xs px-2 py-1.5 w-full rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div class="flex flex-col gap-0.5">
+              <label for="edit-end-${index}" class="text-[11px] font-medium text-gray-500">End</label>
+              <input
+                type="text"
+                id="edit-end-${index}"
+                value="${escapeHtml(course.endTime)}"
+                placeholder="1150"
+                maxlength="5"
+                class="text-xs px-2 py-1.5 w-full rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div class="flex flex-col gap-0.5">
+              <label for="edit-type-${index}" class="text-[11px] font-medium text-gray-500">Type</label>
+              <input
+                type="text"
+                id="edit-type-${index}"
+                value="${escapeHtml(course.type || "")}"
+                placeholder="LEC/LAB"
+                class="text-xs px-2 py-1.5 w-full rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-0.5">
+            <label for="info-${index}" class="text-[11px] font-medium text-gray-500">Note</label>
+            <input
+              type="text"
+              id="info-${index}"
+              placeholder="Add a note (e.g. Bring lab coat, Group A)..."
+              class="text-xs px-2.5 py-1.5 w-full rounded-lg border border-gray-300 bg-white focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
         `;
 
-        additionalInfoInputs.appendChild(wrapperDiv);
-        const input = wrapperDiv.querySelector("input");
-        input.value = additionalInfo.get(index) || "";
-        input.addEventListener("input", (e) => {
+        additionalInfoInputs.appendChild(card);
+
+        const titleInput = card.querySelector(`#edit-title-${index}`);
+        const roomInput = card.querySelector(`#edit-room-${index}`);
+        const daySelect = card.querySelector(`#edit-day-${index}`);
+        const startInput = card.querySelector(`#edit-start-${index}`);
+        const endInput = card.querySelector(`#edit-end-${index}`);
+        const typeInput = card.querySelector(`#edit-type-${index}`);
+        const noteInput = card.querySelector(`#info-${index}`);
+        const deleteBtn = card.querySelector('[data-action="delete"]');
+
+        noteInput.value = additionalInfo.get(index) || "";
+
+        titleInput.addEventListener("input", (e) => {
+          parsedCourses[index].title = e.target.value;
+          if (colorPaletteSelect.value === "custom") {
+            setupCustomColorPickers();
+          }
+          renderTimetable();
+        });
+
+        roomInput.addEventListener("input", (e) => {
+          parsedCourses[index].room = e.target.value;
+          renderTimetable();
+        });
+
+        daySelect.addEventListener("change", (e) => {
+          parsedCourses[index].day = e.target.value;
+          renderTimetable();
+        });
+
+        function normalizeTimeInput(raw) {
+          const digits = raw.replace(/[^0-9]/g, "");
+          if (digits.length === 4) {
+            const hh = parseInt(digits.slice(0, 2), 10);
+            const mm = parseInt(digits.slice(2, 4), 10);
+            if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) return digits;
+          }
+          return null;
+        }
+
+        startInput.addEventListener("input", (e) => {
+          const valid = normalizeTimeInput(e.target.value);
+          if (valid) {
+            parsedCourses[index].startTime = valid;
+            renderTimetable();
+          }
+        });
+
+        endInput.addEventListener("input", (e) => {
+          const valid = normalizeTimeInput(e.target.value);
+          if (valid) {
+            parsedCourses[index].endTime = valid;
+            renderTimetable();
+          }
+        });
+
+        typeInput.addEventListener("input", (e) => {
+          parsedCourses[index].type = e.target.value.trim();
+          renderTimetable();
+        });
+
+        noteInput.addEventListener("input", (e) => {
           additionalInfo.set(index, e.target.value);
+          renderTimetable();
+        });
+
+        deleteBtn.addEventListener("click", () => {
+          parsedCourses.splice(index, 1);
+          const nextNotes = new Map();
+          additionalInfo.forEach((val, key) => {
+            if (key < index) nextNotes.set(key, val);
+            else if (key > index) nextNotes.set(key - 1, val);
+          });
+          additionalInfo = nextNotes;
+          setupCustomColorPickers();
+          setupAdditionalInfoInputs();
           renderTimetable();
         });
       });
     }
 
+    addClassBtn.addEventListener("click", () => {
+      parsedCourses.push({
+        title: "New Course",
+        startTime: "1000",
+        endTime: "1150",
+        day: "MON",
+        room: "KPC-901",
+        type: "",
+      });
+      setupCustomColorPickers();
+      setupAdditionalInfoInputs();
+      renderTimetable();
+      additionalInfoInputs.scrollTop = additionalInfoInputs.scrollHeight;
+    });
+
     function updateBgPosition() {
-      ttbBgLayer.style.backgroundPosition = `${bgPosX}% ${bgPosY}%`;
+      const x = Math.round(bgPosX);
+      const y = Math.round(bgPosY);
+      ttbBgLayer.style.backgroundPosition = `${x}% ${y}%`;
+      bgPosXInput.value = String(x);
+      bgPosXVal.textContent = `${x}%`;
+      bgPosYInput.value = String(y);
+      bgPosYVal.textContent = `${y}%`;
     }
 
-    timetableContainer.addEventListener("mousedown", (e) => {
-      if (!bgEnabled || !bgImageDataUrl) return;
+    function canDragBgForPointer(pointerType) {
+      if (!bgEnabled || !bgImageDataUrl) return false;
+      if (pointerType === "mouse") return true;
+      return bgDragToggle.checked;
+    }
+
+    function syncBgDragCursor() {
+      const hasBg = bgEnabled && Boolean(bgImageDataUrl);
+      const isDesktop = window.innerWidth >= 1024;
+      timetableContainer.classList.toggle("bg-drag-active", hasBg && (isDesktop || bgDragToggle.checked));
+    }
+
+    function loadBgImageFile(file) {
+      if (!file || !file.type.startsWith("image/")) {
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        bgImageDataUrl = e.target.result;
+        bgEnableCheckbox.checked = true;
+        bgEnabled = true;
+        ttbBgLayer.style.backgroundImage = `url(${bgImageDataUrl})`;
+        bgPosX = 50;
+        bgPosY = 50;
+        updateBgPosition();
+        bgFilename.textContent = `Loaded: ${file.name}`;
+        bgFilename.classList.remove("hidden");
+        bgClearBtn.classList.remove("hidden");
+        syncBgDragCursor();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Unified Pointer Events for Desktop Mouse / Mobile Touch dragging
+    timetableContainer.addEventListener("pointerdown", (e) => {
+      if (!canDragBgForPointer(e.pointerType)) return;
       isDraggingBg = true;
       dragStartX = e.clientX;
       dragStartY = e.clientY;
       bgStartPosX = bgPosX;
       bgStartPosY = bgPosY;
-      ttbBgLayer.style.pointerEvents = "auto";
-      timetableContainer.classList.add("bg-draggable");
+      timetableContainer.setPointerCapture(e.pointerId);
     });
 
-    document.addEventListener("mousemove", (e) => {
+    timetableContainer.addEventListener("pointermove", (e) => {
       if (!isDraggingBg) return;
       const rect = timetableContainer.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const deltaX = e.clientX - dragStartX;
       const deltaY = e.clientY - dragStartY;
-      const moveXPercent = (deltaX / rect.width) * 100;
-      const moveYPercent = (deltaY / rect.height) * 100;
-      bgPosX = bgStartPosX + moveXPercent;
-      bgPosY = bgStartPosY + moveYPercent;
-      bgPosX = Math.max(0, Math.min(100, bgPosX));
-      bgPosY = Math.max(0, Math.min(100, bgPosY));
+      bgPosX = Math.max(0, Math.min(100, bgStartPosX + (deltaX / rect.width) * 100));
+      bgPosY = Math.max(0, Math.min(100, bgStartPosY + (deltaY / rect.height) * 100));
       updateBgPosition();
     });
 
-    document.addEventListener("mouseup", () => {
-      if (!isDraggingBg) return;
+    function stopDraggingBg() {
       isDraggingBg = false;
-      ttbBgLayer.style.pointerEvents = "none";
-      timetableContainer.classList.remove("bg-draggable");
+    }
+
+    timetableContainer.addEventListener("pointerup", stopDraggingBg);
+    timetableContainer.addEventListener("pointercancel", stopDraggingBg);
+
+    // Drag-and-drop an image file directly onto the timetable preview
+    timetableContainer.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      timetableContainer.classList.add("bg-drop-highlight");
     });
 
-    generateBtn.addEventListener("click", () => {
+    timetableContainer.addEventListener("dragleave", () => {
+      timetableContainer.classList.remove("bg-drop-highlight");
+    });
+
+    timetableContainer.addEventListener("drop", (e) => {
+      e.preventDefault();
+      timetableContainer.classList.remove("bg-drop-highlight");
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) {
+        loadBgImageFile(file);
+      }
+    });
+
+    function getDetectedScreenInfo() {
+      const rawW = (window.screen && window.screen.width) || window.innerWidth || 390;
+      const rawH = (window.screen && window.screen.height) || window.innerHeight || 844;
+      const isMobileDevice =
+        window.innerWidth < 768 ||
+        /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+      const portraitW = Math.min(rawW, rawH);
+      const portraitH = Math.max(rawW, rawH);
+      return {
+        rawW,
+        rawH,
+        portraitW,
+        portraitH,
+        isMobileDevice,
+        ratio: portraitH / Math.max(1, portraitW),
+      };
+    }
+
+    function populateDetectedScreenInputs(forceOverwrite = false) {
+      const info = getDetectedScreenInfo();
+      if (forceOverwrite || !screenWidthInput.value) {
+        screenWidthInput.value = String(info.isMobileDevice ? info.portraitW : info.rawW);
+      }
+      if (forceOverwrite || !screenHeightInput.value) {
+        screenHeightInput.value = String(info.isMobileDevice ? info.portraitH : info.rawH);
+      }
+    }
+
+    function fitToDetectedScreen() {
+      const info = getDetectedScreenInfo();
+      const inputW = parseFloat(screenWidthInput.value);
+      const inputH = parseFloat(screenHeightInput.value);
+      const targetW = !isNaN(inputW) && inputW > 0 ? inputW : info.portraitW;
+      const targetH = !isNaN(inputH) && inputH > 0 ? inputH : info.portraitH;
+      const customRatio = targetH / Math.max(1, targetW);
+
+      const containerW = timetableContainer.clientWidth || Math.min(window.innerWidth - 24, 560);
+
+      // Adjust font size & hour height to fit target screen width cleanly
+      const effectiveW = Math.min(containerW, targetW);
+      if (effectiveW <= 360) {
+        currentFontSize = 8.5;
+        currentHourHeight = 52;
+      } else if (effectiveW <= 430) {
+        currentFontSize = 9.5;
+        currentHourHeight = 58;
+      } else {
+        currentFontSize = 10;
+        currentHourHeight = 64;
+      }
+
+      fontSizeInput.value = String(currentFontSize);
+      fontSizeVal.textContent = `${currentFontSize}px`;
+      hourHeightInput.value = String(currentHourHeight);
+      hourHeightVal.textContent = `${currentHourHeight}px`;
+
+      if (parsedCourses.length > 0) {
+        renderTimetable();
+      }
+
+      // Match top & bottom spare space to the user-entered (or detected) screen aspect ratio
+      const clampedRatio = Math.max(0.5, Math.min(2.6, customRatio));
+      const targetHeight = Math.round(containerW * clampedRatio);
+      const gridH = ttbGridWrapper.offsetHeight || 420;
+      const computedSpare = Math.max(0, Math.min(500, Math.round((targetHeight - gridH) / 2)));
+
+      currentSpareSpace = computedSpare;
+      spareSpaceInput.value = String(computedSpare);
+      const maxRange = Math.max(200, currentSpareSpace);
+      ttbShiftInput.min = String(-maxRange);
+      ttbShiftInput.max = String(maxRange);
+      currentShift = Math.max(-maxRange, Math.min(maxRange, currentShift));
+      ttbShiftInput.value = String(currentShift);
+      applyVerticalSpacing();
+    }
+
+    fitScreenBtn.addEventListener("click", fitToDetectedScreen);
+
+    [screenWidthInput, screenHeightInput].forEach((el) => {
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          fitToDetectedScreen();
+        }
+      });
+    });
+
+    noSpacingBtn.addEventListener("click", () => {
+      currentSpareSpace = 0;
+      spareSpaceInput.value = "0";
+      currentShift = 0;
+      ttbShiftInput.min = "-200";
+      ttbShiftInput.max = "200";
+      ttbShiftInput.value = "0";
+      applyVerticalSpacing();
+    });
+
+    function resetSpacingSection() {
+      currentSpareSpace = 200;
+      spareSpaceInput.value = "200";
+      currentShift = 0;
+      ttbShiftInput.min = "-200";
+      ttbShiftInput.max = "200";
+      ttbShiftInput.value = "0";
+
+      currentFontSize = 10;
+      fontSizeInput.value = "10";
+      fontSizeVal.textContent = "10px";
+
+      currentHourHeight = 64;
+      hourHeightInput.value = "64";
+      hourHeightVal.textContent = "64px";
+
+      currentLineHeight = 1.15;
+      lineHeightInput.value = "1.15";
+      lineHeightVal.textContent = "1.15";
+
+      populateDetectedScreenInputs(true);
+      applyVerticalSpacing();
+      if (parsedCourses.length > 0) renderTimetable();
+    }
+
+    resetSpacingBtn.addEventListener("click", resetSpacingSection);
+
+    function runGeneration(scrollToPreview = false) {
       let dataToParse = dataInput.value.trim();
       if (!dataToParse) {
-        dataToParse = placeholderData;
-        dataInput.classList.add("text-gray-400");
+        dataToParse = placeholderData.trim();
+        dataInput.value = dataToParse;
       }
 
       parsedCourses = parseTimetableData(dataToParse);
@@ -1076,47 +1895,156 @@ REGISTERED`;
       );
 
       renderTimetable();
+
+      if (parsedCourses.length > 0 && scrollToPreview && window.innerWidth < 1024) {
+        document.getElementById("preview-section").scrollIntoView({ behavior: "smooth" });
+      }
+    }
+
+    function pickRandomPalette() {
+      const presetKeys = Object.keys(palettes);
+      const current = colorPaletteSelect.value;
+      const candidates = presetKeys.filter((k) => k !== current);
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)] || presetKeys[0];
+      colorPaletteSelect.value = chosen;
+      customColorsContainer.classList.add("hidden");
+    }
+
+    generateBtn.addEventListener("click", () => {
+      pickRandomPalette();
+      runGeneration(true);
+
     });
 
-    mobileDownloadBtn.addEventListener("click", () => {
-      if (!timetableContainer) return;
+    loadSampleBtn.addEventListener("click", () => {
+      dataInput.value = placeholderData.trim();
+      runGeneration(false);
+    });
 
-      mobileDownloadBtn.textContent = "Downloading...";
-      mobileDownloadBtn.disabled = true;
+    clearDataBtn.addEventListener("click", () => {
+      dataInput.value = "";
+      parsedCourses = [];
+      additionalInfo.clear();
+      setupAdditionalInfoInputs();
+      renderTimetable();
+      dataInput.focus();
+    });
 
-      html2canvas(timetableContainer, {
-        scale: 3,
+    async function captureTimetableBlob() {
+      const rect = timetableContainer.getBoundingClientRect();
+      const maxPixels = 12000000; // Safe canvas pixel budget for iOS Safari & Android
+      const baseArea = Math.max(1, rect.width * rect.height);
+      const safeScale = Math.min(3, Math.max(1.5, Math.floor(Math.sqrt(maxPixels / baseArea) * 2) / 2));
+
+      const canvas = await html2canvas(timetableContainer, {
+        scale: safeScale,
         useCORS: true,
-        backgroundColor: wrapper.classList.contains("timetable-dark")
-          ? "#111827"
-          : "#ffffff",
+        backgroundColor: wrapper.classList.contains("timetable-dark") ? "#111827" : "#ffffff",
         scrollX: 0,
         scrollY: 0,
-      })
-        .then((canvas) => {
+      });
+
+      return new Promise((resolve, reject) => {
+        if (canvas.toBlob) {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("Canvas export returned empty blob."));
+          }, "image/png");
+        } else {
+          try {
+            const dataUrl = canvas.toDataURL("image/png");
+            fetch(dataUrl)
+              .then((r) => r.blob())
+              .then(resolve)
+              .catch(reject);
+          } catch (err) {
+            reject(err);
+          }
+        }
+      });
+    }
+
+    async function handleExport(openModalAfter = false) {
+      if (parsedCourses.length === 0) return;
+
+      const origDownloadText = downloadBtn.textContent;
+      const origPreviewText = savePreviewBtn.textContent;
+      downloadBtn.textContent = "Rendering...";
+      savePreviewBtn.textContent = "Rendering...";
+      downloadBtn.disabled = true;
+      savePreviewBtn.disabled = true;
+
+      try {
+        const blob = await captureTimetableBlob();
+        if (lastExportUrl) {
+          URL.revokeObjectURL(lastExportUrl);
+        }
+        lastExportBlob = blob;
+        lastExportUrl = URL.createObjectURL(blob);
+
+        if (openModalAfter) {
+          exportPreviewImg.src = lastExportUrl;
+          modalDownloadLink.href = lastExportUrl;
+
+          const canShareFile =
+            typeof navigator.canShare === "function" &&
+            navigator.canShare({
+              files: [new File([blob], "TWCTimetable.png", { type: "image/png" })],
+            });
+          modalShareBtn.classList.toggle("hidden", !canShareFile);
+          exportModal.classList.remove("hidden");
+        } else {
           const link = document.createElement("a");
-          link.download = "TWCTimetable916.png";
-          link.href = canvas.toDataURL("image/png");
+          link.download = "TWCTimetable.png";
+          link.href = lastExportUrl;
+          document.body.appendChild(link);
           link.click();
-        })
-        .catch((err) => {
-          console.error("oops, something went wrong!", err);
-        })
-        .finally(() => {
-          mobileDownloadBtn.textContent = "Download 9:16 Image";
-          mobileDownloadBtn.disabled = false;
-        });
+          document.body.removeChild(link);
+        }
+      } catch (err) {
+        console.error("Image export failed:", err);
+      } finally {
+        downloadBtn.textContent = origDownloadText;
+        savePreviewBtn.textContent = origPreviewText;
+        downloadBtn.disabled = parsedCourses.length === 0;
+        savePreviewBtn.disabled = parsedCourses.length === 0;
+      }
+    }
+
+    downloadBtn.addEventListener("click", () => handleExport(false));
+    savePreviewBtn.addEventListener("click", () => handleExport(true));
+
+    closeModalBtn.addEventListener("click", () => {
+      exportModal.classList.add("hidden");
     });
 
+    exportModal.addEventListener("click", (e) => {
+      if (e.target === exportModal) {
+        exportModal.classList.add("hidden");
+      }
+    });
+
+    modalShareBtn.addEventListener("click", async () => {
+      if (!lastExportBlob || !navigator.share) return;
+      try {
+        const file = new File([lastExportBlob], "TWCTimetable.png", { type: "image/png" });
+        await navigator.share({
+          files: [file],
+          title: "TWC Timetable",
+        });
+      } catch (err) {
+        console.error("Share canceled or unavailable:", err);
+      }
+    });
+
+    // Appearance controls
     colorPaletteSelect.addEventListener("change", () => {
       const isCustom = colorPaletteSelect.value === "custom";
       customColorsContainer.classList.toggle("hidden", !isCustom);
       if (isCustom) {
         setupCustomColorPickers();
       }
-      if (parsedCourses.length > 0) {
-        renderTimetable();
-      }
+      if (parsedCourses.length > 0) renderTimetable();
     });
 
     themeToggle.addEventListener("click", () => {
@@ -1124,9 +2052,7 @@ REGISTERED`;
       const isDark = wrapper.classList.contains("timetable-dark");
       themeToggle.querySelector(".light-mode-icon").classList.toggle("hidden", isDark);
       themeToggle.querySelector(".dark-mode-icon").classList.toggle("hidden", !isDark);
-      if (parsedCourses.length > 0) {
-        renderTimetable();
-      }
+      if (parsedCourses.length > 0) renderTimetable();
     });
 
     notePositionSelect.addEventListener("change", () => {
@@ -1144,9 +2070,7 @@ REGISTERED`;
         startTimeSelect.value = auto.minTime;
         endTimeSelect.value = auto.maxTime;
       }
-      if (parsedCourses.length > 0) {
-        renderTimetable();
-      }
+      if (parsedCourses.length > 0) renderTimetable();
     });
 
     startTimeSelect.addEventListener("change", () => {
@@ -1157,14 +2081,39 @@ REGISTERED`;
       if (parsedCourses.length > 0 && customTimeToggle.checked) renderTimetable();
     });
 
-    gridToggle.addEventListener("change", () => {
+    gridToggle.addEventListener("click", () => {
+      isGridVisible = !isGridVisible;
+      updateGridButtonUI();
       if (parsedCourses.length > 0) renderTimetable();
     });
+
+    // Spacing & Position controls
+    spareSpaceInput.addEventListener("input", () => {
+      currentSpareSpace = parseInt(spareSpaceInput.value, 10) || 0;
+      const maxRange = Math.max(200, currentSpareSpace);
+      ttbShiftInput.min = String(-maxRange);
+      ttbShiftInput.max = String(maxRange);
+      applyVerticalSpacing();
+    });
+
+    ttbShiftInput.addEventListener("input", () => {
+      currentShift = parseInt(ttbShiftInput.value, 10) || 0;
+      applyVerticalSpacing();
+    });
+
+    resetShiftBtn.addEventListener("click", () => {
+      currentShift = 0;
+      ttbShiftInput.value = "0";
+      applyVerticalSpacing();
+    });
+
+
 
     fontSizeInput.addEventListener("input", () => {
       const val = parseFloat(fontSizeInput.value);
       if (!isNaN(val)) {
         currentFontSize = val;
+        fontSizeVal.textContent = `${val}px`;
         if (parsedCourses.length > 0) renderTimetable();
       }
     });
@@ -1173,83 +2122,167 @@ REGISTERED`;
       const val = parseFloat(hourHeightInput.value);
       if (!isNaN(val)) {
         currentHourHeight = val;
+        hourHeightVal.textContent = `${val}px`;
         if (parsedCourses.length > 0) renderTimetable();
       }
-    });
-
-    ttbShiftInput.addEventListener("input", () => {
-      const shiftVal = parseInt(ttbShiftInput.value, 10) || 0;
-      ttbContentLayer.style.transform = `translateY(${shiftVal}px)`;
     });
 
     lineHeightInput.addEventListener("input", () => {
       const val = parseFloat(lineHeightInput.value);
       if (!isNaN(val)) {
         currentLineHeight = val;
+        lineHeightVal.textContent = val.toFixed(2);
         if (parsedCourses.length > 0) renderTimetable();
       }
     });
 
+    // Background controls
     bgEnableCheckbox.addEventListener("change", () => {
       bgEnabled = bgEnableCheckbox.checked;
       if (!bgEnabled) {
         ttbBgLayer.style.backgroundImage = "";
-        timetableContainer.classList.remove("bg-draggable");
       } else if (bgImageDataUrl) {
         ttbBgLayer.style.backgroundImage = `url(${bgImageDataUrl})`;
-        bgPosX = 50;
-        bgPosY = 50;
         updateBgPosition();
       }
+      syncBgDragCursor();
     });
+
+    function resetBgImageSettings(showFeedback = true) {
+      bgPosX = 50;
+      bgPosY = 50;
+      updateBgPosition();
+      bgOpacityInput.value = "0.3";
+      ttbBgLayer.style.opacity = 0.3;
+      bgOpacityVal.textContent = "30%";
+      bgSizeInput.value = "100";
+      ttbBgLayer.style.backgroundSize = "100%";
+      bgSizeVal.textContent = "100%";
+      if (showFeedback) {
+      }
+    }
+
+    function resetDefaultFormat() {
+      // Reset theme to Dark (default)
+      wrapper.classList.add("timetable-dark");
+      themeToggle.querySelector(".light-mode-icon").classList.add("hidden");
+      themeToggle.querySelector(".dark-mode-icon").classList.remove("hidden");
+
+
+      // Reset palette, visibility toggles, and custom time range
+      colorPaletteSelect.value = "default";
+      customColorsContainer.classList.add("hidden");
+      showTimeToggle.checked = true;
+      notePositionSelect.value = "above";
+      isGridVisible = true;
+      updateGridButtonUI();
+      customTimeToggle.checked = false;
+      timeRangeControls.classList.add("hidden");
+
+      // Reset spacing, position, and typography (200px default for desktop)
+      currentSpareSpace = 200;
+      spareSpaceInput.value = "200";
+      currentShift = 0;
+      ttbShiftInput.min = "-200";
+      ttbShiftInput.max = "200";
+      ttbShiftInput.value = "0";
+
+      currentFontSize = 10;
+      fontSizeInput.value = "10";
+      fontSizeVal.textContent = "10px";
+
+      currentHourHeight = 64;
+      hourHeightInput.value = "64";
+      hourHeightVal.textContent = "64px";
+
+      currentLineHeight = 1.15;
+      lineHeightInput.value = "1.15";
+      lineHeightVal.textContent = "1.15";
+
+      applyVerticalSpacing();
+      if (parsedCourses.length > 0) renderTimetable();
+    }
+
+    resetFormatBtn.addEventListener("click", resetDefaultFormat);
 
     bgImageInput.addEventListener("change", () => {
       const file = bgImageInput.files && bgImageInput.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        bgImageDataUrl = e.target.result;
-        if (!bgEnabled) {
-          bgEnableCheckbox.checked = true;
-          bgEnabled = true;
-        }
-        ttbBgLayer.style.backgroundImage = `url(${bgImageDataUrl})`;
-        bgPosX = 50;
-        bgPosY = 50;
-        updateBgPosition();
-      };
-      reader.readAsDataURL(file);
+      if (file) loadBgImageFile(file);
+    });
+
+    bgResetBtn.addEventListener("click", () => resetBgImageSettings(true));
+
+    bgClearBtn.addEventListener("click", () => {
+      bgImageDataUrl = null;
+      bgImageInput.value = "";
+      bgEnableCheckbox.checked = false;
+      bgEnabled = false;
+      bgDragToggle.checked = false;
+      ttbBgLayer.style.backgroundImage = "";
+      bgFilename.classList.add("hidden");
+      bgClearBtn.classList.add("hidden");
+      resetBgImageSettings(false);
+      syncBgDragCursor();
     });
 
     bgOpacityInput.addEventListener("input", () => {
       const val = parseFloat(bgOpacityInput.value);
-      ttbBgLayer.style.opacity = isNaN(val) ? 0.3 : val;
+      const safeVal = isNaN(val) ? 0.3 : val;
+      ttbBgLayer.style.opacity = safeVal;
+      bgOpacityVal.textContent = `${Math.round(safeVal * 100)}%`;
     });
 
     bgSizeInput.addEventListener("input", () => {
       const val = parseInt(bgSizeInput.value, 10);
       const size = isNaN(val) ? 100 : val;
       ttbBgLayer.style.backgroundSize = `${size}%`;
+      bgSizeVal.textContent = `${size}%`;
     });
 
-    if (!dataInput.value.trim()) {
-      dataInput.value = placeholderData.trim();
-      dataInput.classList.add("text-gray-400");
+    bgPosXInput.addEventListener("input", () => {
+      const val = parseFloat(bgPosXInput.value);
+      if (!isNaN(val)) {
+        bgPosX = val;
+        updateBgPosition();
+      }
+    });
+
+    bgPosYInput.addEventListener("input", () => {
+      const val = parseFloat(bgPosYInput.value);
+      if (!isNaN(val)) {
+        bgPosY = val;
+        updateBgPosition();
+      }
+    });
+
+    bgDragToggle.addEventListener("change", syncBgDragCursor);
+
+    // Mobile quick jump buttons
+    jumpControlsBtn.addEventListener("click", () => {
+      document.getElementById("controls-section").scrollIntoView({ behavior: "smooth" });
+    });
+
+    jumpPreviewBtn.addEventListener("click", () => {
+      document.getElementById("preview-section").scrollIntoView({ behavior: "smooth" });
+    });
+
+    // Re-render time column width, screen badge & drag cursor smoothly on viewport resize
+    let resizeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (parsedCourses.length > 0) renderTimetable();
+        syncBgDragCursor();
+      }, 150);
+    });
+
+    // Initialize with sample timetable so preview is immediately ready
+    dataInput.value = placeholderData.trim();
+    runGeneration(false);
+    populateDetectedScreenInputs(true);
+    if (getDetectedScreenInfo().isMobileDevice) {
+      fitToDetectedScreen();
     }
-
-    dataInput.addEventListener("focus", () => {
-      if (dataInput.classList.contains("text-gray-400")) {
-        dataInput.value = "";
-        dataInput.classList.remove("text-gray-400");
-      }
-    });
-
-    dataInput.addEventListener("blur", () => {
-      if (!dataInput.value.trim()) {
-        dataInput.value = placeholderData.trim();
-        dataInput.classList.add("text-gray-400");
-      }
-    });
   </script>
 </body>
 </html>
