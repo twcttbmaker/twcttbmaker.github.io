@@ -1180,59 +1180,93 @@ REGISTERED`;
       return yiq >= 128 ? "text-gray-900" : "text-white";
     }
 
+    function normalizeCourseTypeTag(rawTag) {
+      if (!rawTag) return "";
+      const upper = rawTag.trim().toUpperCase();
+      if (upper.startsWith("LEC")) return "LEC";
+      if (upper.startsWith("TUT")) return "TUT";
+      if (upper.startsWith("SEM")) return "SEM";
+      if (upper.startsWith("LAB")) return "LAB";
+      if (upper.startsWith("PRAC")) return "PRAC";
+      return upper;
+    }
+
     function parseTimetableData(data) {
+      const mergedMap = new Map();
       const courses = [];
       const normalized = data.replace(/\r\n/g, "\n");
       const entries = normalized.split(/REGISTERED/i).filter((entry) => entry.trim());
 
       entries.forEach((entry) => {
         const titleMatch = entry.match(/Course Title:\s*([^\|\n]+)/i);
-        const timeMatches = entry.match(
-          /(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+(MON|TUE|WED|THU|FRI|SAT)/gi
-        );
-        const roomMatch = entry.match(/Campus,\s*([A-Z0-9\-()\/\s]+)/i);
-        const typeMatch = entry.match(/(Lecture|Tutorial|Seminar|Laboratory)/i);
+        if (!titleMatch) return;
 
-        if (titleMatch && timeMatches && roomMatch) {
-          const courseTitle = titleMatch[1].trim();
-          const roomName = roomMatch[1].split("\n")[0].trim();
+        const courseTitle = titleMatch[1].trim();
+        const creditsMatch = entry.match(/Credits:\s*([0-9]+(?:\.[0-9]+)?)/i);
+        const creditsVal = creditsMatch ? parseFloat(creditsMatch[1]) : NaN;
+        const entryWordTypeMatch = entry.match(/\b(Lecture|Tutorial|Seminar|Laboratory|Practical)\b/i);
 
-          timeMatches.forEach((timeStr) => {
-            const tm = timeStr.match(
-              /(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+(MON|TUE|WED|THU|FRI|SAT)/i
-            );
+        // Match each individual session: time range + weekday (with optional type like FRI(SEMI), FRI(TUTO)) + campus/room
+        const sessionRegex =
+          /(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+(MON|TUE|WED|THU|FRI|SAT)(?:\s*\(([^)]+)\))?\s*(?:[^\n]*?Campus,\s*([^\n]+))?/gi;
 
-            if (tm) {
-              const startH = tm[1].padStart(2, "0");
-              const startM = tm[2];
-              const endH = tm[3].padStart(2, "0");
-              const endM = tm[4];
-              const day = tm[5].toUpperCase();
+        let match;
+        while ((match = sessionRegex.exec(entry)) !== null) {
+          const startH = match[1].padStart(2, "0");
+          const startM = match[2];
+          const endH = match[3].padStart(2, "0");
+          const endM = match[4];
+          const day = match[5].toUpperCase();
+          const inlineTypeRaw = match[6] || "";
+          let roomName = match[7] ? match[7].trim() : "";
 
-              const startTime = `${startH}${startM}`;
-              const endTime = `${endH}${endM}`;
+          if (!roomName) {
+            const fallbackRoom = entry.match(/Campus,\s*([^\n]+)/i);
+            roomName = fallbackRoom ? fallbackRoom[1].trim() : "";
+          }
 
-              let courseType = "";
-              if (typeMatch) {
-                const typeMap = {
-                  lecture: "LEC",
-                  tutorial: "TUT",
-                  seminar: "SEM",
-                  laboratory: "LAB",
-                };
-                courseType = typeMap[typeMatch[0].toLowerCase()] || "";
+          const startTime = `${startH}${startM}`;
+          const endTime = `${endH}${endM}`;
+
+          let courseType = "";
+          if (inlineTypeRaw) {
+            courseType = normalizeCourseTypeTag(inlineTypeRaw);
+          } else if (entryWordTypeMatch) {
+            courseType = normalizeCourseTypeTag(entryWordTypeMatch[1]);
+          } else if (!isNaN(creditsVal)) {
+            courseType = creditsVal > 0 ? "LEC" : "TUT";
+          }
+
+          // Merge identical course + day + startTime + endTime (e.g. FRI(SEMI)+FRI(TUTO) or multi-room WED sessions)
+          const mergeKey = `${courseTitle}|${day}|${startTime}|${endTime}`;
+          if (mergedMap.has(mergeKey)) {
+            const existing = mergedMap.get(mergeKey);
+            if (roomName) {
+              const existingRooms = existing.room ? existing.room.split(" / ") : [];
+              if (!existingRooms.includes(roomName)) {
+                existingRooms.push(roomName);
+                existing.room = existingRooms.join(" / ");
               }
-
-              courses.push({
-                title: courseTitle,
-                startTime,
-                endTime,
-                day,
-                room: roomName,
-                type: courseType,
-              });
             }
-          });
+            if (courseType) {
+              const existingTypes = existing.type ? existing.type.split("/") : [];
+              if (!existingTypes.includes(courseType)) {
+                existingTypes.push(courseType);
+                existing.type = existingTypes.join("/");
+              }
+            }
+          } else {
+            const item = {
+              title: courseTitle,
+              startTime,
+              endTime,
+              day,
+              room: roomName,
+              type: courseType,
+            };
+            mergedMap.set(mergeKey, item);
+            courses.push(item);
+          }
         }
       });
 
