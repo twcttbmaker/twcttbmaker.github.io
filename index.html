@@ -292,15 +292,28 @@
               </div>
 
               <!-- Show grid button -->
-              <div class="flex justify-between items-center p-3 rounded-xl bg-gray-50 border border-gray-200/70 sm:col-span-2">
-                <label for="grid-toggle" class="text-sm font-medium text-gray-700">Grid (columns + lines)</label>
+              <div class="flex justify-between items-center p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                <label for="grid-toggle" class="text-sm font-medium text-gray-700">Grid</label>
                 <button
                   id="grid-toggle"
                   type="button"
                   aria-pressed="true"
-                  class="px-3.5 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs hover:bg-indigo-700 transition"
+                  class="px-3 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs hover:bg-indigo-700 transition"
                 >
                   Grid: ON
+                </button>
+              </div>
+
+              <!-- Show LEC / TUT / LAB toggle button -->
+              <div class="flex justify-between items-center p-3 rounded-xl bg-gray-50 border border-gray-200/70">
+                <label for="show-type-toggle" class="text-sm font-medium text-gray-700">LEC / TUT / LAB</label>
+                <button
+                  id="show-type-toggle"
+                  type="button"
+                  aria-pressed="true"
+                  class="px-3 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs hover:bg-indigo-700 transition"
+                >
+                  ON
                 </button>
               </div>
 
@@ -427,31 +440,31 @@
               </div>
             </div>
 
-            <!-- Top & Bottom Spare Space -->
+            <!-- Top & Bottom Spare Space (%) -->
             <div class="flex flex-col gap-1.5 p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200/70">
               <div class="flex items-center justify-between gap-2">
                 <label for="spare-space-input" class="text-sm font-medium text-gray-800">
-                  Top &amp; Bottom Spare Space
+                  Top &amp; Bottom Spare Space (%)
                 </label>
                 <span id="spare-space-val" class="text-xs font-semibold text-indigo-700 bg-white px-2 py-0.5 rounded-md border border-indigo-100">
-                  200px
+                  35%
                 </span>
               </div>
               <input
                 id="spare-space-input"
                 type="range"
                 min="0"
-                max="500"
-                value="200"
-                step="10"
+                max="100"
+                value="35"
+                step="1"
                 class="w-full"
               />
               <p class="text-xs text-gray-500">
-                Adds extra blank space above and below the timetable (great for phone lock screens or wallpapers).
+                Adds extra blank space above and below the timetable (desktop enforces a minimum 1677×3585 ratio unless set to 0%).
               </p>
             </div>
 
-            <!-- Adjust Timetable Upper / Lower -->
+            <!-- Adjust Timetable Upper / Lower (%) -->
             <div class="flex flex-col gap-1.5 p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200/70">
               <div class="flex items-center justify-between gap-2">
                 <label for="ttb-shift-input" class="text-sm font-medium text-gray-800">
@@ -459,7 +472,7 @@
                 </label>
                 <div class="flex items-center gap-1.5">
                   <span id="ttb-shift-val" class="text-xs font-semibold text-indigo-700 bg-white px-2 py-0.5 rounded-md border border-indigo-100">
-                    Center (0px)
+                    Center (0%)
                   </span>
                   <button
                     id="reset-shift-btn"
@@ -473,15 +486,15 @@
               <input
                 id="ttb-shift-input"
                 type="range"
-                min="-200"
-                max="200"
+                min="-100"
+                max="100"
                 value="0"
-                step="5"
+                step="2"
                 class="w-full"
               />
               <div class="flex justify-between text-[11px] text-gray-500">
                 <span>▲ Upper</span>
-                <span id="padding-readout">Top: 200px · Bottom: 200px</span>
+                <span id="padding-readout">Top: 35% · Bottom: 35%</span>
                 <span>Lower ▼</span>
               </div>
             </div>
@@ -496,7 +509,7 @@
                 <input
                   id="font-size-input"
                   type="range"
-                  min="7"
+                  min="4"
                   max="16"
                   value="10"
                   step="0.5"
@@ -819,6 +832,7 @@
     const startTimeSelect = document.getElementById("start-time");
     const endTimeSelect = document.getElementById("end-time");
     const gridToggle = document.getElementById("grid-toggle");
+    const showTypeToggle = document.getElementById("show-type-toggle");
 
     const screenWidthInput = document.getElementById("screen-width-input");
     const screenHeightInput = document.getElementById("screen-height-input");
@@ -869,11 +883,14 @@
     let uniqueCourses = [];
     let additionalInfo = new Map();
 
+    const DESKTOP_MIN_RATIO = 3585 / 1677; // Minimum vertical aspect ratio on desktop (~2.138)
+
     let currentFontSize = 10;
     let currentHourHeight = 64;
     let currentLineHeight = 1.15;
-    let currentSpareSpace = 200;
-    let currentShift = 0;
+    let currentSparePercent = 35; // % of timetable width on each side
+    let currentShiftPercent = 0; // -100% (top) to +100% (bottom)
+    let customResolutionRatio = null;
 
     let bgEnabled = false;
     let bgPosX = 50;
@@ -885,6 +902,7 @@
     let bgStartPosY = 50;
     let bgImageDataUrl = null;
     let isGridVisible = true;
+    let isTypeVisible = true;
 
     let lastExportBlob = null;
     let lastExportUrl = null;
@@ -1075,26 +1093,59 @@ REGISTERED`;
       gridToggle.setAttribute("aria-pressed", String(isGridVisible));
       gridToggle.textContent = isGridVisible ? "Grid: ON" : "Grid: OFF";
       gridToggle.className = isGridVisible
-        ? "px-3.5 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs hover:bg-indigo-700 transition"
-        : "px-3.5 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-white text-gray-700 border border-gray-300 shadow-xs hover:bg-gray-100 transition";
+        ? "px-3 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs hover:bg-indigo-700 transition"
+        : "px-3 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-white text-gray-700 border border-gray-300 shadow-xs hover:bg-gray-100 transition";
+    }
+
+    function updateTypeButtonUI() {
+      showTypeToggle.setAttribute("aria-pressed", String(isTypeVisible));
+      showTypeToggle.textContent = isTypeVisible ? "ON" : "OFF";
+      showTypeToggle.className = isTypeVisible
+        ? "px-3 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white border border-indigo-600 shadow-xs hover:bg-indigo-700 transition"
+        : "px-3 py-1.5 min-h-[36px] rounded-lg text-xs sm:text-sm font-semibold bg-white text-gray-700 border border-gray-300 shadow-xs hover:bg-gray-100 transition";
     }
 
     function applyVerticalSpacing() {
-      const topPad = Math.max(0, currentSpareSpace + currentShift);
-      const bottomPad = Math.max(0, currentSpareSpace - currentShift);
+      const baseW = timetableContainer.clientWidth || Math.min(window.innerWidth - 24, 560) || 560;
+      const gridH = ttbGridWrapper.offsetHeight || 0;
+
+      // Total spare space requested by user (%)
+      let totalSparePx = Math.round(baseW * ((currentSparePercent * 2) / 100));
+
+      // Enforce minimum vertical aspect ratio on desktop (e.g., 1677 x 3585) unless No Spacing (0%) is active
+      if (currentSparePercent > 0) {
+        const isDesktop = window.innerWidth >= 1024;
+        const targetRatio = customResolutionRatio !== null
+          ? customResolutionRatio
+          : (isDesktop ? DESKTOP_MIN_RATIO : 0);
+
+        if (targetRatio > 0 && gridH > 0) {
+          const minTotalHeight = Math.round(baseW * targetRatio);
+          const minRequiredSpare = Math.max(0, minTotalHeight - gridH);
+          totalSparePx = Math.max(totalSparePx, minRequiredSpare);
+        }
+      }
+
+      // Distribute total spare space between top & bottom based on shift (-100% = top, 0% = center, +100% = bottom)
+      const topShare = (1 + currentShiftPercent / 100) / 2;
+      const topPad = Math.max(0, Math.round(totalSparePx * topShare));
+      const bottomPad = Math.max(0, totalSparePx - topPad);
 
       ttbTopSpace.style.height = `${topPad}px`;
       ttbBottomSpace.style.height = `${bottomPad}px`;
 
-      spareSpaceVal.textContent = `${currentSpareSpace}px`;
-      if (currentShift === 0) {
-        ttbShiftVal.textContent = "Center (0px)";
-      } else if (currentShift < 0) {
-        ttbShiftVal.textContent = `Upper (${currentShift}px)`;
+      const effTopPct = Math.round((topPad / Math.max(1, baseW)) * 100);
+      const effBottomPct = Math.round((bottomPad / Math.max(1, baseW)) * 100);
+
+      spareSpaceVal.textContent = `${currentSparePercent}%`;
+      if (currentShiftPercent === 0) {
+        ttbShiftVal.textContent = "Center (0%)";
+      } else if (currentShiftPercent < 0) {
+        ttbShiftVal.textContent = `Upper (${currentShiftPercent}%)`;
       } else {
-        ttbShiftVal.textContent = `Lower (+${currentShift}px)`;
+        ttbShiftVal.textContent = `Lower (+${currentShiftPercent}%)`;
       }
-      paddingReadout.textContent = `Top: ${topPad}px · Bottom: ${bottomPad}px`;
+      paddingReadout.textContent = `Top: ${effTopPct}% · Bottom: ${effBottomPct}%`;
     }
 
     function findMinMaxTimes(courses) {
@@ -1140,7 +1191,7 @@ REGISTERED`;
           /(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+(MON|TUE|WED|THU|FRI|SAT)/gi
         );
         const roomMatch = entry.match(/Campus,\s*([A-Z0-9\-()\/\s]+)/i);
-        const typeMatch = entry.match(/(Lecture|Seminar|Laboratory)/i);
+        const typeMatch = entry.match(/(Lecture|Tutorial|Seminar|Laboratory)/i);
 
         if (titleMatch && timeMatches && roomMatch) {
           const courseTitle = titleMatch[1].trim();
@@ -1165,6 +1216,7 @@ REGISTERED`;
               if (typeMatch) {
                 const typeMap = {
                   lecture: "LEC",
+                  tutorial: "TUT",
                   seminar: "SEM",
                   laboratory: "LAB",
                 };
@@ -1309,7 +1361,7 @@ REGISTERED`;
         const label = `${hour.toString().padStart(2, "0")}00`;
         bodyHtml += `
           <div class="text-center ${timeColor} pt-1 ${showGrid ? "border-b " + borderColor : ""}"
-               style="height:${hourHeight}px; font-size:${Math.max(8, currentFontSize - 0.5)}px;">
+               style="height:${hourHeight}px; font-size:${Math.max(4, currentFontSize - 0.5)}px;">
             <span>${label}</span>
           </div>
         `;
@@ -1387,16 +1439,16 @@ REGISTERED`;
 
         const titleHtml = `
           <p class="font-bold course-block-text" style="font-size:${currentFontSize + 0.5}px;">
-            ${escapeHtml(course.title)}${course.type ? ` (${escapeHtml(course.type)})` : ""}
+            ${escapeHtml(course.title)}${isTypeVisible && course.type ? ` (${escapeHtml(course.type)})` : ""}
           </p>
         `;
         const locationHtml = `<p class="course-block-text mt-0.5 opacity-95" style="font-size:${Math.max(
-          7.5,
+          4,
           currentFontSize - 0.5
         )}px;">${escapeHtml(course.room)}</p>`;
         const timeHtml = showTimes
           ? `<p class="opacity-80 mt-0.5 course-block-text" style="font-size:${Math.max(
-              7.5,
+              4,
               currentFontSize - 0.5
             )}px;">${escapeHtml(course.startTime)}-${escapeHtml(course.endTime)}</p>`
           : "";
@@ -1787,45 +1839,18 @@ REGISTERED`;
       const inputH = parseFloat(screenHeightInput.value);
       const targetW = !isNaN(inputW) && inputW > 0 ? inputW : info.portraitW;
       const targetH = !isNaN(inputH) && inputH > 0 ? inputH : info.portraitH;
-      const customRatio = targetH / Math.max(1, targetW);
+      const customRatio = Math.max(0.5, Math.min(3.0, targetH / Math.max(1, targetW)));
 
-      const containerW = timetableContainer.clientWidth || Math.min(window.innerWidth - 24, 560);
-
-      // Adjust font size & hour height to fit target screen width cleanly
-      const effectiveW = Math.min(containerW, targetW);
-      if (effectiveW <= 360) {
-        currentFontSize = 8.5;
-        currentHourHeight = 52;
-      } else if (effectiveW <= 430) {
-        currentFontSize = 9.5;
-        currentHourHeight = 58;
-      } else {
-        currentFontSize = 10;
-        currentHourHeight = 64;
-      }
-
-      fontSizeInput.value = String(currentFontSize);
-      fontSizeVal.textContent = `${currentFontSize}px`;
-      hourHeightInput.value = String(currentHourHeight);
-      hourHeightVal.textContent = `${currentHourHeight}px`;
-
-      if (parsedCourses.length > 0) {
-        renderTimetable();
-      }
-
-      // Match top & bottom spare space to the user-entered (or detected) screen aspect ratio
-      const clampedRatio = Math.max(0.5, Math.min(2.6, customRatio));
-      const targetHeight = Math.round(containerW * clampedRatio);
+      // Only adjust spacing to match the chosen resolution — do NOT modify font size, hour height, or other settings
+      customResolutionRatio = customRatio;
+      const containerW = timetableContainer.clientWidth || Math.min(window.innerWidth - 24, 560) || 560;
+      const targetHeight = Math.round(containerW * customRatio);
       const gridH = ttbGridWrapper.offsetHeight || 420;
-      const computedSpare = Math.max(0, Math.min(500, Math.round((targetHeight - gridH) / 2)));
+      const neededTotalSparePx = Math.max(0, targetHeight - gridH);
+      const computedSparePct = Math.max(0, Math.min(100, Math.round(((neededTotalSparePx / 2) / containerW) * 100)));
 
-      currentSpareSpace = computedSpare;
-      spareSpaceInput.value = String(computedSpare);
-      const maxRange = Math.max(200, currentSpareSpace);
-      ttbShiftInput.min = String(-maxRange);
-      ttbShiftInput.max = String(maxRange);
-      currentShift = Math.max(-maxRange, Math.min(maxRange, currentShift));
-      ttbShiftInput.value = String(currentShift);
+      currentSparePercent = computedSparePct;
+      spareSpaceInput.value = String(computedSparePct);
       applyVerticalSpacing();
     }
 
@@ -1841,21 +1866,19 @@ REGISTERED`;
     });
 
     noSpacingBtn.addEventListener("click", () => {
-      currentSpareSpace = 0;
+      customResolutionRatio = null;
+      currentSparePercent = 0;
       spareSpaceInput.value = "0";
-      currentShift = 0;
-      ttbShiftInput.min = "-200";
-      ttbShiftInput.max = "200";
+      currentShiftPercent = 0;
       ttbShiftInput.value = "0";
       applyVerticalSpacing();
     });
 
     function resetSpacingSection() {
-      currentSpareSpace = 200;
-      spareSpaceInput.value = "200";
-      currentShift = 0;
-      ttbShiftInput.min = "-200";
-      ttbShiftInput.max = "200";
+      customResolutionRatio = null;
+      currentSparePercent = 35;
+      spareSpaceInput.value = "35";
+      currentShiftPercent = 0;
       ttbShiftInput.value = "0";
 
       currentFontSize = 10;
@@ -1871,8 +1894,8 @@ REGISTERED`;
       lineHeightVal.textContent = "1.15";
 
       populateDetectedScreenInputs(true);
-      applyVerticalSpacing();
       if (parsedCourses.length > 0) renderTimetable();
+      else applyVerticalSpacing();
     }
 
     resetSpacingBtn.addEventListener("click", resetSpacingSection);
@@ -2087,22 +2110,26 @@ REGISTERED`;
       if (parsedCourses.length > 0) renderTimetable();
     });
 
-    // Spacing & Position controls
+    showTypeToggle.addEventListener("click", () => {
+      isTypeVisible = !isTypeVisible;
+      updateTypeButtonUI();
+      if (parsedCourses.length > 0) renderTimetable();
+    });
+
+    // Spacing & Position controls (%)
     spareSpaceInput.addEventListener("input", () => {
-      currentSpareSpace = parseInt(spareSpaceInput.value, 10) || 0;
-      const maxRange = Math.max(200, currentSpareSpace);
-      ttbShiftInput.min = String(-maxRange);
-      ttbShiftInput.max = String(maxRange);
+      customResolutionRatio = null;
+      currentSparePercent = parseInt(spareSpaceInput.value, 10) || 0;
       applyVerticalSpacing();
     });
 
     ttbShiftInput.addEventListener("input", () => {
-      currentShift = parseInt(ttbShiftInput.value, 10) || 0;
+      currentShiftPercent = parseInt(ttbShiftInput.value, 10) || 0;
       applyVerticalSpacing();
     });
 
     resetShiftBtn.addEventListener("click", () => {
-      currentShift = 0;
+      currentShiftPercent = 0;
       ttbShiftInput.value = "0";
       applyVerticalSpacing();
     });
@@ -2176,15 +2203,16 @@ REGISTERED`;
       notePositionSelect.value = "above";
       isGridVisible = true;
       updateGridButtonUI();
+      isTypeVisible = true;
+      updateTypeButtonUI();
       customTimeToggle.checked = false;
       timeRangeControls.classList.add("hidden");
 
-      // Reset spacing, position, and typography (200px default for desktop)
-      currentSpareSpace = 200;
-      spareSpaceInput.value = "200";
-      currentShift = 0;
-      ttbShiftInput.min = "-200";
-      ttbShiftInput.max = "200";
+      // Reset spacing (%), position (%), and typography
+      customResolutionRatio = null;
+      currentSparePercent = 35;
+      spareSpaceInput.value = "35";
+      currentShiftPercent = 0;
       ttbShiftInput.value = "0";
 
       currentFontSize = 10;
@@ -2282,6 +2310,8 @@ REGISTERED`;
     populateDetectedScreenInputs(true);
     if (getDetectedScreenInfo().isMobileDevice) {
       fitToDetectedScreen();
+    } else {
+      applyVerticalSpacing();
     }
   </script>
 </body>
